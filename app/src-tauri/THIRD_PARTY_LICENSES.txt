@@ -1,5 +1,5 @@
 MIRRYL - THIRD-PARTY NOTICES
-Applies to: Mirryl 1.0.12
+Applies to: Mirryl 1.0.13
 Last updated: 2026-12-03
 
 ==============================================================================

@@ -1,6 +1,6 @@
 MIRRYL - THIRD-PARTY NOTICES
-Applies to: Mirryl 1.0.12
-Last updated: 2026-11-15
+Applies to: Mirryl 1.0.13
+Last updated: 2026-12-04
 
 ==============================================================================
 0. SCOPE
@@ -79,7 +79,7 @@ Android Open Source Project, licensed under the Apache License, Version
 ==============================================================================
 
 The desktop application is written in Rust. Across the application
-and the engine the package links 240 distinct third-party components;
+and the engine the package links 270 distinct third-party components;
 the notable ones are identified below, and every one of them is listed
 in COMPONENT-INVENTORY.txt.
 
@@ -210,20 +210,20 @@ library, and are not part of this package.
 2.6 BREAKDOWN BY LICENSE
 --------------------------------------------------------------------
 
-All 240 distinct third-party components of the package, after the
+All 270 distinct third-party components of the package, after the
 election stated in Section 0:
 
-    Apache-2.0, chosen from an offered choice           157
-    MIT, only license offered                            48
+    Apache-2.0, chosen from an offered choice           173
+    MIT, only license offered                            60
     Unicode License v3, only license offered             15
     MIT, chosen from an offered choice                    8
-    BSD-3-Clause, only license offered                    4
+    BSD-3-Clause, only license offered                    5
+    Apache-2.0, only license offered                      3
     Conjunctive - several licenses apply at once          3
-    Apache-2.0, only license offered                      2
     ISC, only license offered                             2
     Mozilla Public License 2.0                            1
                                                         ---
-                                                        240
+                                                        270
 
 The conjunctive components, where no election is possible and every
 license named applies simultaneously:
@@ -285,9 +285,9 @@ Breakdown by license, after the election stated in Section 0:
                                                         ---
                                                         103
 
-All but 2 of them are also linked into /usr/bin/Mirryl. Across the
+All but 3 of them are also linked into /usr/bin/Mirryl. Across the
 whole package the number of DISTINCT third-party components is
-therefore 240 - the number of entries in COMPONENT-INVENTORY.txt. The
+therefore 270 - the number of entries in COMPONENT-INVENTORY.txt. The
 figures in Section 2.6 count the package and those in this section
 the engine alone; they must not be added together.
 
