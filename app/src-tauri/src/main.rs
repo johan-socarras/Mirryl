@@ -6,6 +6,7 @@
 mod apps;
 mod matriculation;
 mod qr_pairing;
+mod update;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -3959,6 +3960,10 @@ fn main() {
         std::process::exit(0);
     }
 
+    // Before anything reads the settings: a newer version may have left
+    // them in a shape this one cannot read (see update::on_start).
+    update::on_start();
+
     tauri::Builder::default()
         // Paint the title bar with the SAVED theme before the window is shown,
         // or every launch would start with a black bar and repaint itself once
@@ -4038,6 +4043,15 @@ fn main() {
             apps::save_profiles,
             apps::apply_profile,
             apps::pin_alerts,
+            update::update_status,
+            update::check_for_update,
+            update::skip_update,
+            update::set_update_check,
+            update::install_update,
+            update::rollback_target,
+            update::report_rollback,
+            update::roll_back,
+            update::open_release_page,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

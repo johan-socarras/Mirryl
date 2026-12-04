@@ -417,6 +417,33 @@
     <div id="shortcutList"></div>
     <div class="output" id="shortcutMessage" style="display:none;"></div>
   </div>
+
+  <!-- Updates: filled in by the Updates part of main.js. Nothing is
+       downloaded or installed unless the person asks for it. -->
+  <div class="card">
+    <div class="section-label">Updates</div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">Version <span id="updCurrent"></span></div>
+        <div class="setting-desc" id="updStatus">Mirryl asks GitHub for a new version when it opens and once a day, and asks you before installing anything.</div>
+      </div>
+      <button class="secondary" id="updCheckBtn">Check now</button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">Look for new versions</div>
+        <div class="setting-desc">Turned off, Mirryl only looks when you press Check now.</div>
+      </div>
+      <input type="checkbox" class="update-toggle" id="updCheckToggle" aria-label="Look for new versions">
+    </div>
+    <div class="setting-row" id="updRollbackRow" style="display:none;">
+      <div class="setting-text">
+        <div class="setting-name" id="updRollbackName">Go back to the previous version</div>
+        <div class="setting-desc">If this version broke something, put back the one you had. Your phones and settings stay.</div>
+      </div>
+      <button class="secondary" id="updRollbackBtn">Go back</button>
+    </div>
+  </div>
 </div>
 
 <!-- ============ VIEW: Licenses / About ============ -->
@@ -564,6 +591,47 @@
     <div class="pin-error" id="pinError"></div>
     <button id="pinOkBtn">Set PIN</button>
     <button class="ghost" id="pinCancelBtn">Cancel</button>
+  </div>
+</div>
+
+<!-- ============ Update dialog: a new version, what it brings, and the choice ============ -->
+<div class="modal-overlay" id="updateOverlay">
+  <div class="modal-card update-card">
+    <div class="title" id="updTitle">A new version of Mirryl</div>
+    <div class="body" id="updBody"></div>
+    <div class="update-notes" id="updNotes"></div>
+    <div class="update-command" id="updCommandBox" style="display:none;">
+      <div class="update-hint">On Linux, Mirryl is installed with apt, which asks for your password. Run this in a terminal:</div>
+      <div class="output" id="updCommand"></div>
+      <button class="ghost" id="updCopyBtn">Copy the command</button>
+    </div>
+    <div class="update-progress" id="updProgress"></div>
+    <button id="updNowBtn">Update now</button>
+    <button class="ghost" id="updLaterBtn">Later</button>
+    <button class="ghost" id="updSkipBtn">Skip this version</button>
+  </div>
+</div>
+
+<!-- ============ Go-back dialog: the version to go back to, and an optional report ============ -->
+<div class="modal-overlay" id="rollbackOverlay">
+  <div class="modal-card update-card">
+    <div class="title" id="rbTitle">Go back to the previous version</div>
+    <div class="body" id="rbBody"></div>
+    <label class="update-label" for="rbText" id="rbLabel">What went wrong? (optional)</label>
+    <textarea id="rbText" class="update-text" maxlength="4000" rows="4"></textarea>
+    <label class="confirm-checkbox-row update-report-row">
+      <input type="checkbox" id="rbReport">
+      <span>Report it on GitHub</span>
+    </label>
+    <div class="update-hint">The report opens in your browser, on GitHub, with what you wrote, the two versions and your system (for example Windows 11). Nothing is sent until you press Submit there, which needs a GitHub account.</div>
+    <div class="update-command" id="rbCommandBox" style="display:none;">
+      <div class="update-hint">On Linux, run this in a terminal to install that version:</div>
+      <div class="output" id="rbCommand"></div>
+      <button class="ghost" id="rbCopyBtn">Copy the command</button>
+    </div>
+    <div class="update-progress" id="rbProgress"></div>
+    <button id="rbOkBtn">Go back</button>
+    <button class="ghost" id="rbCancelBtn">Cancel</button>
   </div>
 </div>
 

@@ -1,0 +1,15 @@
+[package]
+name = "mirryl-sign"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Signs Mirryl's release packages; never shipped with the app"
+
+# Its own crate rather than a bin of the app: the bundler would put every
+# binary of the app's crate into the installer.
+[dependencies]
+ed25519-dalek = "2"
+blake3 = "1.8"
+semver = "1"
+hex = "0.4"
+getrandom = "0.3"

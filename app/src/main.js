@@ -3901,6 +3901,240 @@ if (!window.__AWADB_MAIN_LOADED__) {
   document.getElementById('homeSettingsCard').addEventListener('click', () => showView('view-settings'));
   document.getElementById('homeLicensesCard').addEventListener('click', () => showView('view-licenses'));
 
+  // ---------- Updates ----------
+  // The work is in src-tauri/src/update/: this part only asks and shows.
+  // Mirryl looks for a new version when it opens and then once a day (it
+  // asks every hour and the backend looks only when a day has gone by), and
+  // installs nothing unless the person presses Update now. Going back is in
+  // Settings › Updates.
+  const isError = (r) => typeof r === 'string' && r.startsWith('Error');
+  // The backend's messages are phrases ("could not reach GitHub"): shown as
+  // a sentence.
+  const errorText = (r) => {
+    const t = String(r).replace(/^Error:\s*/, '');
+    return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
+  };
+  let updOffer = null;
+  let rbTarget = null;
+
+  function setProgress(id, text, error) {
+    const el = document.getElementById(id);
+    el.textContent = text || '';
+    el.classList.toggle('error', !!error);
+  }
+
+  function renderNotes(notes) {
+    const box = document.getElementById('updNotes');
+    box.replaceChildren();
+    // What the notes say before their first heading, as plain lines on top.
+    for (const line of notes.other || []) {
+      const p = document.createElement('div');
+      p.className = 'update-intro';
+      p.textContent = line;
+      box.appendChild(p);
+    }
+    const sections = [
+      ['What it fixes', notes.fixed],
+      ['What changes', notes.changed],
+      ['What it adds', notes.added],
+    ].filter(([, items]) => items && items.length);
+    if (!sections.length && !(notes.other || []).length) {
+      const empty = document.createElement('div');
+      empty.className = 'update-empty';
+      empty.textContent = 'This version came without notes. They may be on its release page.';
+      box.appendChild(empty);
+      return;
+    }
+    for (const [title, items] of sections) {
+      const head = document.createElement('div');
+      head.className = 'update-section';
+      head.textContent = title;
+      const list = document.createElement('ul');
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.textContent = item;   // always text: the notes come from GitHub
+        list.appendChild(li);
+      }
+      box.append(head, list);
+    }
+  }
+
+  function showCommand(boxId, textId, command) {
+    document.getElementById(boxId).style.display = command ? '' : 'none';
+    document.getElementById(textId).textContent = command || '';
+  }
+
+  function showUpdate(offer) {
+    updOffer = offer;
+    document.getElementById('updTitle').textContent = 'Mirryl ' + offer.version + ' is available';
+    document.getElementById('updBody').textContent = offer.canInstall
+      ? 'You have ' + offer.current + '. Updating closes Mirryl, and any open mirror, for a few seconds; it opens again when it is done. Your phones and settings stay.'
+      : 'You have ' + offer.current + '.';
+    renderNotes(offer.notes || {});
+    showCommand('updCommandBox', 'updCommand', offer.canInstall ? null : offer.command);
+    document.getElementById('updNowBtn').textContent = offer.canInstall ? 'Update now' : 'Open the release page';
+    setProgress('updProgress', '');
+    ['updNowBtn', 'updLaterBtn', 'updSkipBtn'].forEach(id => { document.getElementById(id).disabled = false; });
+    document.getElementById('updateOverlay').classList.add('active');
+  }
+
+  function closeUpdate() {
+    document.getElementById('updateOverlay').classList.remove('active');
+    updOffer = null;
+  }
+
+  // One dialog at a time: a check that finds a version while another dialog
+  // is open waits for it to close.
+  function anyDialogOpen() {
+    return !!document.querySelector('.modal-overlay.active');
+  }
+
+  async function lookForUpdate(reason) {
+    const result = await callBackend('check_for_update', { reason });
+    if (isError(result)) throw new Error(errorText(result));
+    if (!result || typeof result !== 'object') return null;
+    if (reason !== 'manual') {
+      while (anyDialogOpen()) await new Promise(r => setTimeout(r, 30000));
+    }
+    showUpdate(result);
+    return result;
+  }
+
+  document.getElementById('updNowBtn').addEventListener('click', async () => {
+    const offer = updOffer;
+    if (!offer) return;
+    if (!offer.canInstall) {
+      callBackend('open_release_page', { version: offer.version });
+      return;
+    }
+    ['updNowBtn', 'updLaterBtn', 'updSkipBtn'].forEach(id => { document.getElementById(id).disabled = true; });
+    setProgress('updProgress', 'Downloading ' + offer.version + ' and checking its signature…');
+    const result = await callBackend('install_update', { version: offer.version });
+    // On success Mirryl closes for the installer and never gets here.
+    if (isError(result)) {
+      setProgress('updProgress', errorText(result), true);
+      ['updNowBtn', 'updLaterBtn', 'updSkipBtn'].forEach(id => { document.getElementById(id).disabled = false; });
+    }
+  });
+  document.getElementById('updLaterBtn').addEventListener('click', closeUpdate);
+  document.getElementById('updSkipBtn').addEventListener('click', async () => {
+    if (updOffer) await callBackend('skip_update', { version: updOffer.version });
+    closeUpdate();
+  });
+  document.getElementById('updCopyBtn').addEventListener('click', () =>
+    navigator.clipboard.writeText(document.getElementById('updCommand').textContent));
+
+  // Settings › Updates
+  async function refreshUpdateSettings() {
+    const status = await callBackend('update_status');
+    if (!status || typeof status !== 'object') return;
+    document.getElementById('updCurrent').textContent = status.current;
+    document.getElementById('updCheckToggle').checked = status.check;
+    const target = await callBackend('rollback_target');
+    const row = document.getElementById('updRollbackRow');
+    rbTarget = target && typeof target === 'object' ? target : null;
+    row.style.display = rbTarget ? '' : 'none';
+    if (rbTarget) document.getElementById('updRollbackName').textContent = 'Go back to version ' + rbTarget.version;
+  }
+  ['settingsBtn', 'homeSettingsCard'].forEach(id =>
+    document.getElementById(id).addEventListener('click', refreshUpdateSettings));
+
+  document.getElementById('updCheckToggle').addEventListener('change', (e) =>
+    callBackend('set_update_check', { on: e.target.checked }));
+
+  document.getElementById('updCheckBtn').addEventListener('click', async () => {
+    const button = document.getElementById('updCheckBtn');
+    const status = document.getElementById('updStatus');
+    button.disabled = true;
+    status.textContent = 'Looking for a new version…';
+    try {
+      const offer = await lookForUpdate('manual');
+      status.textContent = offer
+        ? 'Mirryl ' + offer.version + ' is available.'
+        : 'This is the newest version of Mirryl.';
+    } catch (e) {
+      status.textContent = 'Could not look: ' + e.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // Going back, with the optional report
+  const rbText = document.getElementById('rbText');
+  const rbReport = document.getElementById('rbReport');
+  let rbReportTouched = false;
+  rbText.addEventListener('input', () => {
+    // Writing something ticks the report, unless the person chose otherwise.
+    if (!rbReportTouched) rbReport.checked = rbText.value.trim() !== '';
+  });
+  rbReport.addEventListener('change', () => { rbReportTouched = true; });
+
+  document.getElementById('updRollbackBtn').addEventListener('click', () => {
+    if (!rbTarget) return;
+    const t = rbTarget;
+    document.getElementById('rbTitle').textContent = 'Go back to Mirryl ' + t.version;
+    let body = t.canInstall
+      ? 'Mirryl closes, installs ' + t.version + ' and opens again. Your phones and settings stay. '
+      : 'Your phones and settings stay. ';
+    body += 'Mirryl will not offer ' + t.current + ' again; it will offer the next version that comes out.';
+    if (!t.hasUpdates) body += ' Version ' + t.version + ' does not look for updates: to come back later, install a new version from GitHub.';
+    document.getElementById('rbBody').textContent = body;
+    document.getElementById('rbLabel').textContent = 'What went wrong in version ' + t.current + '? (optional)';
+    rbText.value = '';
+    rbReport.checked = false;
+    rbReportTouched = false;
+    showCommand('rbCommandBox', 'rbCommand', t.canInstall ? null : t.command);
+    document.getElementById('rbOkBtn').textContent = t.canInstall ? 'Go back to ' + t.version : 'Done';
+    document.getElementById('rbOkBtn').disabled = false;
+    document.getElementById('rbCancelBtn').disabled = false;
+    setProgress('rbProgress', '');
+    document.getElementById('rollbackOverlay').classList.add('active');
+  });
+  document.getElementById('rbCancelBtn').addEventListener('click', () =>
+    document.getElementById('rollbackOverlay').classList.remove('active'));
+  document.getElementById('rbCopyBtn').addEventListener('click', () =>
+    navigator.clipboard.writeText(document.getElementById('rbCommand').textContent));
+
+  document.getElementById('rbOkBtn').addEventListener('click', async () => {
+    const t = rbTarget;
+    if (!t) return;
+    const report = rbReport.checked ? rbText.value : null;
+    if (!t.canInstall) {
+      if (report !== null) await callBackend('report_rollback', { to: t.version, whatFailed: report });
+      // Linux: the person runs the command; skip the version left, as the
+      // backend does when it goes back by itself.
+      await callBackend('skip_update', { version: t.current });
+      document.getElementById('rollbackOverlay').classList.remove('active');
+      return;
+    }
+    document.getElementById('rbOkBtn').disabled = true;
+    document.getElementById('rbCancelBtn').disabled = true;
+    setProgress('rbProgress', 'Getting ' + t.version + ' and checking its signature…');
+    // The report opens only once the older installer has been checked.
+    const result = await callBackend('roll_back', { to: t.version, report });
+    if (isError(result)) {
+      setProgress('rbProgress', errorText(result), true);
+      document.getElementById('rbOkBtn').disabled = false;
+      document.getElementById('rbCancelBtn').disabled = false;
+    }
+  });
+
+  function startUpdates() {
+    if (!isTauri) return;
+    (async () => {
+      const status = await callBackend('update_status');
+      if (status && status.data === 'restored') {
+        showNotice('Settings put back',
+          'A newer version of Mirryl had changed your settings in a way this version cannot read, so they were put back as they were before that version was installed. Changes made since then are not in them.');
+      } else if (status && status.data === 'unreadable') {
+        showNotice('Settings from a newer version',
+          'Your settings were saved by a newer version of Mirryl, and there was no copy from before it to put back. Some of them may not work in this version.');
+      }
+    })();
+    setTimeout(() => lookForUpdate('start').catch(() => {}), 5000);
+    setInterval(() => lookForUpdate('daily').catch(() => {}), 60 * 60 * 1000);
+  }
+
   // ---------- Initial render ----------
   showView('view-home');
   goToStep(1);
@@ -3912,4 +4146,6 @@ if (!window.__AWADB_MAIN_LOADED__) {
   // at a deleted folder (or at another copy's watcher.ps1, or registered with
   // RunLevel Highest).
   refreshSystemHealth();
+  // Looks for a new version a few seconds after opening, then once a day.
+  startUpdates();
 }

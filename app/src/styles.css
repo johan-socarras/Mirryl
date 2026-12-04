@@ -474,3 +474,24 @@ html, body { overflow: hidden; }
 .good-to-know { margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--textMuted); line-height: 1.6; }
 .good-to-know li { margin-bottom: 8px; }
 .kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-family: 'JetBrains Mono', Consolas, ui-monospace, monospace; font-size: 11.5px; line-height: 1.7; }
+
+/* ---------- Updates: the new-version and go-back dialogs ---------- */
+.modal-card.update-card { width: 540px; max-height: 88vh; overflow-y: auto; }
+.update-notes { max-height: 300px; overflow-y: auto; margin: -8px 0 18px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.update-notes .update-section { font-size: 13px; font-weight: 700; color: var(--text); margin: 10px 0 4px; }
+.update-notes .update-section:first-child { margin-top: 0; }
+.update-notes ul { margin: 0; padding-left: 20px; }
+.update-notes li { font-size: 13.5px; color: var(--textMuted); line-height: 1.55; margin-bottom: 3px; }
+.update-notes .update-empty { font-size: 13.5px; color: var(--textMuted); }
+.update-notes .update-intro { font-size: 13.5px; color: var(--text); line-height: 1.55; margin-bottom: 8px; }
+#updCheckBtn, #updRollbackBtn { white-space: nowrap; flex-shrink: 0; }
+.update-command { margin-bottom: 16px; }
+.update-command .output { margin: 6px 0 4px; user-select: text; word-break: break-all; }
+.update-hint { font-size: 12.5px; color: var(--textMuted); line-height: 1.5; margin-bottom: 12px; }
+.update-label { display: block; font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+.update-text { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--inputBg); color: var(--text); font: inherit; font-size: 14px; resize: vertical; outline: none; margin-bottom: 12px; }
+.update-text:focus { border-color: var(--accent); }
+.update-report-row { margin: 0 0 8px; }
+.update-progress { font-size: 13px; color: var(--textMuted); min-height: 18px; margin-bottom: 10px; }
+.update-progress.error { color: var(--danger); }
+.update-toggle { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent); }

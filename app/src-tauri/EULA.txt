@@ -1,5 +1,5 @@
 MIRRYL — LICENSE AND TERMS
-Last updated: 2026-11-15.
+Last updated: 2026-12-03.
 
 Mirryl is free. It is made and owned by Johan Socarras ("the Developer"), and it is published, with its source code, at https://github.com/johan-socarras/Mirryl. You may use it under the PolyForm Shield License 1.0.0, whose full text is at the end of this file. The same license is the LICENSE file of that repository, and this copy ships with the application so it can be read without a browser.
 
@@ -19,7 +19,7 @@ The Developer has no obligation to provide updates, new versions, maintenance or
 
 4. PRIVACY
 
-Mirryl does not connect to the internet. What it keeps on your computer and on your phone is described in PRIVACY.txt, which ships alongside this file.
+Mirryl connects to the internet only to look for new versions of itself on GitHub, which you can turn off, and installs one only when you ask for it. What it sends then, and what it keeps on your computer and on your phone is described in PRIVACY.txt, which ships alongside this file.
 
 5. THE LICENSE
 

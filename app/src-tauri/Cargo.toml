@@ -30,6 +30,17 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
 hex = "0.4"
 
+# Updates (src/update/): the releases are asked of GitHub over HTTPS,
+# checked against the system's certificates (rustls-platform-verifier, which
+# reqwest links anyway), and each package's Ed25519 signature over its BLAKE3
+# is checked before it is kept or run. rustls with ring is the one above;
+# ed25519-dalek 2 shares curve25519-dalek 4 with the QR pairing.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls-platform-verifier = "0.7"
+ed25519-dalek = "2"
+blake3 = "1.8"
+semver = "1"
+
 # Per-PC signing key for phone matriculation (matriculation.rs): unlike the
 # SEAL_PEPPER constant shared with the APK, it stays secret. ECDSA P-256 rather
 # than Ed25519: the Android side

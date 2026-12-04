@@ -1,21 +1,29 @@
 MIRRYL — PRIVACY
-Last updated: 2026-11-23.
+Last updated: 2026-12-03.
 
 WHO MAKES MIRRYL
 
 Mirryl is made by Johan Socarras ("the Developer"), an independent developer working on his own. It is published, with its source code, at https://github.com/johan-socarras/Mirryl.
 
-NOTHING GOES OVER THE INTERNET
+WHAT GOES OVER THE INTERNET: ONLY UPDATES
 
-Mirryl does not connect to the internet. It has no account, no activation, no analytics, no crash reporter and no usage tracking, and it sends nothing about you, your computer or your phone to anyone - the Developer included. Because Mirryl collects nothing, there is no personal data for the Developer to hold, and nobody processes any on his behalf.
+Mirryl has no account, no activation, no analytics, no crash reporter and no usage tracking, and it sends nothing about you, your computer or your phone to anyone - the Developer included. Because Mirryl collects nothing, there is no personal data for the Developer to hold, and nobody processes any on his behalf. From version 1.0.13 the one thing Mirryl does over the internet is look for new versions of itself, as described under UPDATES below.
 
 Earlier versions checked a license with an online activation service each time they started. That check is gone, and so is everything it sent.
 
 Pairing and mirroring talk to your phone directly, over USB or over your local network. The mirroring engine does run a small web server while it is mirroring, but it is bound to 127.0.0.1 - your own machine - and is not reachable from your network. Nothing about the phone, the apps on it, or what is on its screen leaves your computer.
 
-Two links lead outside, and only when you click them: the GitHub link on the Licenses screen, and the one on the installer's last page. Each opens the repository in your browser; from there you are on GitHub, under GitHub's own privacy terms. Mirryl itself fetches nothing from it.
+Links lead outside only when you click them: the GitHub link on the Licenses screen and the one on the installer's last page, which open the repository, and in Settings > Updates the page of a release and the report form described below. Each opens in your browser; from there you are on GitHub, under GitHub's own privacy terms. Apart from looking for updates, Mirryl itself fetches nothing from it.
 
 The installer is the one piece that may download something: if your Windows does not have Microsoft Edge WebView2, which Mirryl's windows are drawn with, the installer downloads it from Microsoft.
+
+UPDATES
+
+From version 1.0.13, Mirryl asks GitHub whether there is a newer version: when it opens, then once a day while it stays open, and whenever you press Check now in Settings > Updates. That request goes to api.github.com, to the list of Mirryl's releases, and carries only what any web request carries: your internet address, which GitHub sees, and the name and version of the program ("mirryl/1.0.13"). You can turn it off with Settings > Updates > Look for new versions; Mirryl then asks only when you press Check now. GitHub handles these requests under its own privacy terms. Mirryl notes when it last looked, and any version you chose to skip, in update.json in %LOCALAPPDATA%\Mirryl.
+
+If there is a newer version, Mirryl shows what it brings and asks. Nothing is downloaded unless you press Update now. Mirryl then downloads from GitHub the installer of the new version and the installer of the version you have, so that you can go back to it, checks that each one was signed by the Developer, keeps the one of the version you have in %LOCALAPPDATA%\Mirryl\updates\previous, and runs the new one. Before installing a version, or going back to one, it copies your device list and settings to %LOCALAPPDATA%\Mirryl\backups; the last two copies are kept, and they stay on your computer.
+
+Going back to the previous version (Settings > Updates) asks what went wrong, if you want to say. If you tick "Report it on GitHub", Mirryl opens GitHub's form for a new issue in your browser, filled in with what you wrote, the two version numbers and the name and version of your system (for example "Windows 11 (build 26100)"). Mirryl sends nothing itself: the report is posted only if you press Submit on GitHub, signed in to your own GitHub account, and it is then public on the repository like any other issue.
 
 THE ANDROID APP
 
