@@ -7,6 +7,7 @@ use mirador_core::adb::AdbClient;
 
 mod diagnostics;
 mod native_window;
+mod report;
 mod viewer;
 
 fn main() -> ExitCode {

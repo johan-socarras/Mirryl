@@ -132,6 +132,35 @@ and what came out of it. The controls above apply to each entry.
 - **What was NOT taken.** No source, no names, no option syntax, no
   messages. `THIRD_PARTY_LICENSES.txt` and the engine notices are unchanged.
 
+### 2026-12-04 - display size changes, the display list, refused input
+
+- **What was read.** Nothing new on this date. The behaviours come from the
+  same 2026-09-26/28 reading of the reference's public issue reports and
+  user documentation, no source: a foldable whose mirror went black when it
+  folded, and the Xiaomi (MIUI) developer setting without which injected
+  input is refused with Android's own "requires the caller to have the
+  INJECT_EVENTS permission" text. Also, as platform documentation: the
+  public fields of `DisplayInfo` and `Display.STATE_*` in AOSP.
+- **Why.** Three of the general mechanisms listed after that reading were
+  still missing: the capture only noticed a turn, not any other change of
+  size; nothing recorded which display was mirrored; and a refused
+  injection killed the control agent without a word.
+- **What was learned, at the level of behaviour.** A display can change size
+  without changing orientation; some vendors gate input injection behind a
+  developer setting the person has to turn on.
+- **What was written.** From scratch: `DisplayShape` (this product's rule -
+  a turn keeps the exact size swapped, any other change rebuilds at the
+  display's aspect, capped by the size the host asked for), the watcher in
+  `VideoStreamMain` that waits for two agreeing readings before rebuilding
+  for a new shape, the display list in the log, `ControlStreamMain.deliver`
+  (the refusal is told once and the agent stays alive), the status record
+  of kind 3 on this product's own `MYS1` channel, and the bar in the viewer
+  that names the setting. The test hook `MIRRYL_INJECT_REFUSE` follows the
+  `MIRRYL_MIRROR_DOORS` pattern.
+- **What was NOT taken.** No source, no names, no messages other than
+  Android's own exception text, which the agent passes through as the phone
+  gives it. `THIRD_PARTY_LICENSES.txt` and the engine notices are unchanged.
+
 ## Scope: this file is about scrcpy only
 
 One other part of the product was developed by reading someone else's source,

@@ -56,7 +56,7 @@ import java.util.List;
  * it is the one to be on.
  */
 final class MirrorDisplay {
-    private static final String DISPLAY_NAME = "Mirryl Connect";
+    static final String DISPLAY_NAME = "Mirryl Connect";
     /** DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, and nothing else - see above. */
     private static final int VIRTUAL_DISPLAY_FLAGS = 16;
     /** The first release whose shell package holds CAPTURE_VIDEO_OUTPUT. */

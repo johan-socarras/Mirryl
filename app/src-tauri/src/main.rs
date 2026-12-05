@@ -6,6 +6,7 @@
 mod apps;
 mod matriculation;
 mod qr_pairing;
+mod saved_files;
 mod update;
 
 use serde::{Deserialize, Serialize};
@@ -2773,6 +2774,14 @@ Wi-Fi network with Wireless debugging on, or plug it in by USB."
     if let Some(name) = alias.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
         cmd.env("MIRRYL_DEVICE_ALIAS", name);
     }
+    // For the diagnostic report of the mirror window: the engine knows its own
+    // version, not the app's, and a report without the app's is half a report.
+    cmd.env("MIRRYL_APP_VERSION", env!("CARGO_PKG_VERSION"));
+    // And where it saves its diagnostic reports: the folder for saved files
+    // chosen in Settings (saved_files.rs), like everything else Mirryl saves.
+    if let Some(folder) = saved_files::root() {
+        cmd.env("MIRRYL_SAVE_DIR", folder);
+    }
     // The engine writes the link it is really on here, and the device list reads
     // it back. Without this the row shows the phone's BEST available link, so
     // plugging a cable into a Wi-Fi session would flip the icon to USB while
@@ -3482,19 +3491,18 @@ async fn install_watcher(_app: tauri::AppHandle) -> String {
 
 /// Keeps a LEGACY device folder in step with the alias that names it.
 ///
-/// Mirryl writes nothing under Documents\Mirryl. What can still be there are
-/// files an older version left, and `delete_tools_folder` - the "also delete
-/// its saved files"
-/// checkbox when removing a device - is how they get cleaned up. This keeps
+/// The device's folder in the folder for saved files (saved_files.rs) holds
+/// the APK copies made from the Apps screen, and `delete_tools_folder` - the
+/// "also delete its saved files" checkbox when removing a device - is how
+/// they get cleaned up. This keeps
 /// them findable under the name the device has now, so that checkbox still
 /// finds them after a rename. Best effort: only acts when the old folder
 /// exists and nothing already sits at the new name, and never blocks the
 /// rename itself if it fails.
 fn rename_tools_output_dir(old_alias: &str, new_alias: &str) {
-    let Some(base) = env::var_os("USERPROFILE").map(PathBuf::from) else {
+    let Some(base) = saved_files::root() else {
         return;
     };
-    let base = base.join("Documents").join("Mirryl");
     let old_dir = base.join(sanitize_for_filename(old_alias));
     let new_dir = base.join(sanitize_for_filename(new_alias));
     if old_dir == new_dir || !old_dir.is_dir() || new_dir.exists() {
@@ -3829,45 +3837,143 @@ fn open_privacy_folder() -> String {
     reveal_file_next_to_exe("PRIVACY.txt")
 }
 
-/// Opens the user guide (a PDF beside the app) in whatever opens PDFs here.
-#[tauri::command]
-fn open_user_guide() -> String {
-    let Some(path) = app_dir().map(|dir| dir.join("Mirryl-User-Guide.pdf")) else {
-        return "Error: could not locate the application folder.".to_string();
-    };
-    if !path.is_file() {
-        return "Error: Mirryl-User-Guide.pdf was not found next to this app. Reinstall Mirryl to get it back.".to_string();
-    }
-    #[cfg(windows)]
-    {
-        let _ = Command::new("explorer.exe").arg(path.as_os_str()).spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        open_with_desktop(path.as_os_str());
-    }
-    format!("Done. {}", path.display())
-}
-
 /// Explicit, user-requested deletion of a device's Diagnostics folder -
 /// only ever called right after the user checks "also delete its saved
 /// files" in the Remove device confirmation. Never automatic.
 #[tauri::command]
 fn delete_tools_folder(alias: String) -> String {
-    let Some(base) = env::var_os("USERPROFILE").map(PathBuf::from) else {
-        return "Error: could not resolve the user profile folder.".to_string();
-    };
-    let dir = base.join("Documents").join("Mirryl").join(sanitize_for_filename(&alias));
-    if !dir.is_dir() {
-        return "Done.".to_string();
-    }
-    match std::fs::remove_dir_all(&dir) {
-        Ok(()) => {
-            log_activity(&format!("deleted diagnostics folder for {alias}"));
-            "Done.".to_string()
+    // The folder in the saved-files folder chosen now, and the one in the
+    // default Documents\Mirryl if that is a different place: files saved
+    // before the folder was changed stay there, and are this phone's too.
+    // Both roots are folders called "Mirryl" (see saved_files.rs), so the
+    // only thing that can be named after the phone in them is Mirryl's.
+    let mut roots: Vec<PathBuf> = saved_files::root().into_iter().collect();
+    if let Some(default) = saved_files::default_root() {
+        if !roots.contains(&default) {
+            roots.push(default);
         }
-        Err(e) => format!("Error: could not delete the folder: {e}"),
     }
+    if roots.is_empty() {
+        return "Error: could not resolve the folder for saved files.".to_string();
+    }
+    for base in roots {
+        let dir = base.join(sanitize_for_filename(&alias));
+        if !dir.is_dir() {
+            continue;
+        }
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => log_activity(&format!("deleted saved files of {alias} in {}", dir.display())),
+            Err(e) => return format!("Error: could not delete the folder: {e}"),
+        }
+    }
+    "Done.".to_string()
+}
+
+// ---------- Settings: the folder for saved files ----------
+
+#[tauri::command]
+fn get_save_folder() -> saved_files::SaveFolder {
+    saved_files::current()
+}
+
+/// `None` goes back to Documents\Mirryl. Files already saved stay put.
+#[tauri::command]
+fn set_save_folder(folder: Option<String>) -> Result<saved_files::SaveFolder, String> {
+    let picked = folder.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(PathBuf::from);
+    let result = saved_files::set(picked.as_deref())?;
+    log_activity(&format!("folder for saved files set to {}", result.folder));
+    Ok(result)
+}
+
+/// The folder picker for Settings. A folder that exists, or "" for cancel.
+#[cfg(windows)]
+#[tauri::command]
+async fn pick_save_folder() -> String {
+    let start = saved_files::current().folder.replace('\'', "''");
+    // Windows PowerShell 5.1 runs .NET Framework, whose FolderBrowserDialog
+    // has no UseDescriptionForTitle (that is .NET Core 3+). Setting it printed
+    // an error that came back glued to the path, so every pick was thrown away
+    // (error 57, 2026-12-05). The path now comes on its own marked line, and
+    // anything else the script prints is ignored.
+    let script = format!(
+        r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = "Choose where Mirryl saves files"
+$dialog.ShowNewFolderButton = $true
+$dialog.SelectedPath = '{start}'
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+    Write-Output ("{PICKED_MARK}" + $dialog.SelectedPath)
+}}
+"#
+    );
+    let output = tauri::async_runtime::spawn_blocking(move || run_powershell_sta(&script))
+        .await
+        .unwrap_or_default();
+    let picked = picked_folder_line(&output);
+    if picked.is_empty() || Path::new(picked).is_dir() {
+        return picked.to_string();
+    }
+    log_activity(&format!("pick_save_folder: the picker did not return a folder: {}", output.trim()));
+    String::new()
+}
+
+#[cfg(any(windows, test))]
+const PICKED_MARK: &str = "MIRRYL-PICKED:";
+
+/// The folder from the picker's output: the text after the mark on its line,
+/// or "" (cancel) when no line has it.
+#[cfg(any(windows, test))]
+fn picked_folder_line(output: &str) -> &str {
+    output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(PICKED_MARK))
+        .map(str::trim)
+        .unwrap_or("")
+}
+
+/// Linux: zenity's folder chooser, same contract.
+#[cfg(not(windows))]
+#[tauri::command]
+async fn pick_save_folder() -> String {
+    let start = format!("{}/", saved_files::current().folder);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        Command::new("zenity")
+            .args(["--file-selection", "--directory", "--title=Choose where Mirryl saves files"])
+            .arg(format!("--filename={start}"))
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default();
+    if picked.is_empty() || Path::new(&picked).is_dir() {
+        picked
+    } else {
+        String::new()
+    }
+}
+
+/// Opens the folder for saved files, creating it first if nothing was saved yet.
+#[tauri::command]
+fn open_save_folder() -> String {
+    let Some(dir) = saved_files::root() else {
+        return "Error: could not resolve the folder for saved files.".to_string();
+    };
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return format!("Error: could not create {}: {e}", dir.display());
+    }
+    #[cfg(windows)]
+    {
+        let _ = Command::new("explorer.exe").arg(dir.as_os_str()).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        open_with_desktop(dir.as_os_str());
+    }
+    format!("Done. {}", dir.display())
 }
 
 /// What the INSTALLER asks of us, already elevated: create the watcher task
@@ -3987,6 +4093,10 @@ fn main() {
         })
         .manage(std::sync::Arc::new(qr_pairing::QrPairingState::default()))
         .invoke_handler(tauri::generate_handler![
+            get_save_folder,
+            set_save_folder,
+            pick_save_folder,
+            open_save_folder,
             pair,
             connect_and_grant,
             install_phone_app,
@@ -3999,7 +4109,6 @@ fn main() {
             open_component_inventory_folder,
             open_eula_folder,
             open_privacy_folder,
-            open_user_guide,
             start_mirror,
             focus_mirror,
             list_open_mirrors,
@@ -4068,6 +4177,19 @@ mod tests {
         pick_preferred_serial, seal_json, split_last_two_fields, upsert_device, Device,
         InstalledPhoneApp, PhoneAppState, PACKAGE_NAME,
     };
+
+    /// Error 57: whatever else PowerShell prints, only the marked line is the
+    /// folder, and no marked line is a cancel.
+    #[test]
+    fn the_folder_picker_reads_only_its_marked_line() {
+        use super::picked_folder_line;
+        let noisy = "The property 'X' cannot be found on this object.\r\n\
+                     At C:\\x.ps1:6 char:1\r\nMIRRYL-PICKED:C:\\Users\\a\\OneDrive\\Desktop\r\n";
+        assert_eq!(picked_folder_line(noisy), "C:\\Users\\a\\OneDrive\\Desktop");
+        assert_eq!(picked_folder_line(""), "");
+        assert_eq!(picked_folder_line("some error\r\n"), "");
+        assert_eq!(picked_folder_line("MIRRYL-PICKED:D:\\Mis cosas \r\n"), "D:\\Mis cosas");
+    }
 
     /// An mDNS rename puts a SPACE inside the transport name. The two
     /// listings adb prints, plain (tab) and `-l` (padded with spaces).

@@ -89,10 +89,8 @@ install the companion app on it.
   save a phone's blocked and PIN-protected apps as a **profile** and apply it
   to other phones; install the same APK on several; export their app lists
   to a CSV file.
-- **User guide**: a PDF, opened from About, that explains every screen and
-  button.
 
-![The Apps screen of a phone in Mirryl: a column with the phone's screens and actions, and a grid of its apps, some marked Blocked, Off or PIN](app/user-guide/img/04-device-apps.png)
+![The Apps screen of a phone in Mirryl: a column with the phone's screens and actions, and a grid of its apps, some marked Blocked, Off or PIN](docs/mirryl-apps.png)
 
 <p align="center"><sub>The phones in the picture are examples.</sub></p>
 

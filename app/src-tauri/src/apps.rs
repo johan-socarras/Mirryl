@@ -840,10 +840,10 @@ pub async fn install_apks(target: String, alias: String, paths: Vec<String>) -> 
 }
 
 /// The device's own folder, the one the other device tools already use:
-/// Documents\Mirryl\<device>.
+/// <the saved-files folder>\<device> (Documents\Mirryl unless changed in
+/// Settings, see saved_files.rs).
 fn device_folder(alias: &str) -> Option<PathBuf> {
-    let base = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME")).map(PathBuf::from)?;
-    Some(base.join("Documents").join("Mirryl").join(sanitize_for_filename(alias)))
+    Some(super::saved_files::root()?.join(sanitize_for_filename(alias)))
 }
 
 /// A path on the phone as the agent reported it: absolute, no quoting needed.
@@ -854,7 +854,7 @@ fn is_remote_apk_path(path: &str) -> bool {
         && path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '~' | '=' | '@' | '+'))
 }
 
-/// Copies an app's APK files from the phone to Documents\Mirryl\<device>\APKs
+/// Copies an app's APK files from the phone to <saved-files folder>\<device>\APKs
 /// and shows them in Explorer. One file is saved as "<name> <version>.apk";
 /// an app split in several goes to a folder of that name with all of them.
 #[tauri::command]
@@ -875,7 +875,7 @@ pub async fn backup_apk(
             return failed("Mirryl could not find where this app's files are on the phone. Press Refresh and try again.");
         }
         let Some(folder) = device_folder(&alias).map(|dir| dir.join("APKs")) else {
-            return failed("Could not find the Documents folder.");
+            return failed("Could not find the folder for saved files.");
         };
         let name = sanitize_for_filename(&format!(
             "{} {}",
@@ -989,7 +989,7 @@ pub async fn pick_apks() -> Vec<String> {
 // ---------- Several phones: inventory, profiles, the watcher's alerts ----------
 
 /// Saves the apps inventory the page put together (CSV) in
-/// Documents\Mirryl\Inventory and shows it in Explorer.
+/// <the saved-files folder>\Inventory and shows it in Explorer.
 #[tauri::command]
 pub async fn save_inventory(file_name: String, csv: String) -> AppActionResult {
     let ok_name = file_name.len() <= 100
@@ -998,10 +998,10 @@ pub async fn save_inventory(file_name: String, csv: String) -> AppActionResult {
     if !ok_name || file_name.starts_with('.') {
         return failed("That file name is not allowed.");
     }
-    let Some(base) = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME")).map(PathBuf::from) else {
-        return failed("Could not find the Documents folder.");
+    let Some(base) = super::saved_files::root() else {
+        return failed("Could not find the folder for saved files.");
     };
-    let folder = base.join("Documents").join("Mirryl").join("Inventory");
+    let folder = base.join("Inventory");
     if let Err(e) = std::fs::create_dir_all(&folder) {
         return failed(format!("Could not create {}: {e}", folder.display()));
     }

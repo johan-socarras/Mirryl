@@ -54,8 +54,8 @@ public final class VideoStreamMain {
             ACTIVE_ENCODER = new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
-     * The long edge the encoder accepted the last time, or 0 before the first
-     * success. A rotation rebuild asks for the turned size clamped to this, so
+     * The long edge the encoder accepted after refusing larger ones, or 0
+     * while it has taken every size at the first try. A rotation rebuild asks for the turned size clamped to this, so
      * a phone that needed the ladder once does not climb it again on every
      * turn: the answer is a property of the encoder, not of the orientation.
      */
@@ -115,13 +115,19 @@ public final class VideoStreamMain {
                 Looper.prepareMainLooper();
             }
 
+            // The ceiling for every rebuild after a change of shape: never a
+            // longer edge than the host asked for. See DisplayShape.
+            int requestedLongEdge = Math.max(width, height);
+
             // The host works the size out from `wm size`, which reports the
             // PHYSICAL screen and so always comes back portrait-shaped. Match
             // what the display is doing right now, so opening a mirror on an
             // already-turned phone starts correct instead of starting sideways.
-            int[] initial = orientedSize(width, height, currentDisplaySize());
+            int[] displayAtBuild = currentDisplaySize();
+            int[] initial = DisplayShape.oriented(width, height, displayAtBuild);
             width = initial[0];
             height = initial[1];
+            logDisplays(sessionToken);
 
             // Everything that can turn out impossible on this phone happens
             // here, BEFORE telling the host the socket is ready: the context,
@@ -161,10 +167,11 @@ public final class VideoStreamMain {
                     OutputStream out = client.getOutputStream();
                     ACTIVE_ENCODER.set(capture.encoder);
                     startCommandReader(client.getInputStream());
-                    startRotationWatcher(width, height, sessionToken);
+                    startDisplayWatcher(displayAtBuild, sessionToken);
                     // Rebuild loop. Every pass streams until the watcher says the
-                    // phone turned, then tears the encoder and the virtual display
-                    // down and builds them again at the new shape. The SOCKET
+                    // display turned or changed size, then tears the encoder and
+                    // the virtual display down and builds them again at the new
+                    // shape. The SOCKET
                     // survives: the PC side sees a fresh codec config followed by
                     // a keyframe, which is the same thing it already handles after
                     // a reconnect, and resizes its window off the new frame size.
@@ -189,15 +196,28 @@ public final class VideoStreamMain {
                                         + " bitrate="
                                         + bitRate);
                         writeEncoderOutput(capture.encoder, out, sessionToken);
-                        // Only a rotation gets us here; anything else threw.
-                        int[] next = orientedSize(width, height, currentDisplaySize());
+                        // Only the display watcher gets us here; anything else threw.
+                        int[] displayNow = currentDisplaySize();
+                        boolean turn = displayAtBuild == null
+                                || DisplayShape.isTurn(displayAtBuild, displayNow);
+                        int[] next = DisplayShape.next(
+                                width, height, requestedLongEdge, displayAtBuild, displayNow);
                         Log.i(
                                 LOG_TAG,
                                 sessionToken
-                                        + " rotation rebuild "
+                                        + (turn ? " rotation rebuild " : " resize rebuild ")
                                         + width + "x" + height
                                         + " -> "
                                         + next[0] + "x" + next[1]);
+                        if (!turn) {
+                            // A new shape is a fold, a cover screen, a desktop
+                            // mode: exactly when the display being mirrored may
+                            // stop being the one the person is looking at.
+                            logDisplays(sessionToken);
+                        }
+                        if (displayNow != null) {
+                            displayAtBuild = displayNow;
+                        }
                         releaseVirtualDisplay(virtualDisplay);
                         virtualDisplay = null;
                         capture.release();
@@ -367,7 +387,14 @@ public final class VideoStreamMain {
                 Surface surface = encoder.createInputSurface();
                 encoder.start();
                 requestSyncFrame(encoder);
-                acceptedLongEdge = Math.max(size[0], size[1]);
+                if (index > 0) {
+                    // Only a size reached by climbing DOWN the ladder says
+                    // something about this encoder: everything larger was
+                    // refused. A size taken at the first try says nothing,
+                    // and remembering it would cap the next, larger shape -
+                    // a fold opening after a smaller one - for no reason.
+                    acceptedLongEdge = Math.max(size[0], size[1]);
+                }
                 if (size[0] != requestedWidth || size[1] != requestedHeight) {
                     Log.i(
                             LOG_TAG,
@@ -672,38 +699,31 @@ public final class VideoStreamMain {
     }
 
     /**
-     * The capture size to use: the pixel budget the host asked for, turned to
-     * match the display. Swapping keeps the exact pixel count, so the bitrate
-     * the host chose for it stays right.
-     */
-    private static int[] orientedSize(int width, int height, int[] display) {
-        if (display == null) {
-            return new int[] {width, height};
-        }
-        boolean displayIsWide = display[0] > display[1];
-        boolean captureIsWide = width > height;
-        if (displayIsWide == captureIsWide) {
-            return new int[] {width, height};
-        }
-        return new int[] {height, width};
-    }
-
-    /**
-     * Watches the real display and asks for a rebuild when it turns.
+     * Watches the real display and asks for a rebuild when it turns or
+     * changes size.
+     *
+     * Every release before this one only asked whether the display had gone
+     * from tall to wide or back. A foldable opening, or a phone moving to its
+     * cover screen, changes the size without changing that answer, and the
+     * mirror went on showing the new screen shrunk inside the old frame. Now
+     * the whole size is compared; see {@link DisplayShape}.
+     *
+     * A turn is acted on at the first reading, as before. Any other change
+     * waits for a second reading that agrees: a fold animates through sizes
+     * on some phones, and one rebuild at the size it settles on beats three
+     * on the way there.
      *
      * Polled rather than event-driven on purpose: a shell process has no
      * Activity to receive configuration changes, and a DisplayListener wants a
      * Looper thread this agent does not otherwise need. Twice a second costs
      * nothing next to encoding video.
      */
-    private static void startRotationWatcher(
-            final int startWidth,
-            final int startHeight,
-            final String sessionToken) {
+    private static void startDisplayWatcher(final int[] startDisplay, final String sessionToken) {
         Thread watcher = new Thread(new Runnable() {
             @Override
             public void run() {
-                boolean captureIsWide = startWidth > startHeight;
+                int[] built = startDisplay;
+                int[] pending = null;
                 while (true) {
                     try {
                         Thread.sleep(ROTATION_POLL_MS);
@@ -717,21 +737,125 @@ public final class VideoStreamMain {
                     if (display == null) {
                         continue;
                     }
-                    boolean displayIsWide = display[0] > display[1];
-                    if (displayIsWide != captureIsWide) {
-                        captureIsWide = displayIsWide;
-                        Log.i(
-                                LOG_TAG,
-                                sessionToken
-                                        + " display turned to "
-                                        + display[0] + "x" + display[1]);
-                        restartRequested = true;
+                    if (built == null) {
+                        // The size could not be read at the start: this is the
+                        // first reading, and the capture was built without it.
+                        built = display;
+                        continue;
                     }
+                    if (!DisplayShape.changed(built, display)) {
+                        pending = null;
+                        continue;
+                    }
+                    boolean turn = DisplayShape.isTurn(built, display);
+                    if (!turn && !(pending != null && !DisplayShape.changed(pending, display))) {
+                        pending = display;
+                        continue;
+                    }
+                    Log.i(
+                            LOG_TAG,
+                            sessionToken
+                                    + (turn ? " display turned to " : " display resized to ")
+                                    + display[0] + "x" + display[1]
+                                    + " (was " + built[0] + "x" + built[1] + ")");
+                    built = display;
+                    pending = null;
+                    restartRequested = true;
                 }
             }
-        }, "mirryl-video-rotation");
+        }, "mirryl-video-display");
         watcher.setDaemon(true);
         watcher.start();
+    }
+
+    // ---------- Which display is mirrored ----------
+
+    /**
+     * Writes every display this phone has to the log, marking the one being
+     * mirrored.
+     *
+     * The mirror always follows display 0. On a foldable with a cover screen,
+     * or a Samsung in DeX, that may not be the one the person is looking at,
+     * and a black or frozen mirror there looks exactly like a broken encoder.
+     * This line is what tells the two apart from a log alone. Choosing another
+     * display is not offered yet; knowing which ones exist comes first.
+     *
+     * Only what DisplayInfo exposes publicly, read field by field: a field
+     * that this release does not have is skipped, never fatal.
+     */
+    private static void logDisplays(String sessionToken) {
+        try {
+            Class<?> globalType =
+                    Class.forName("android.hardware.display.DisplayManagerGlobal");
+            Object global = globalType.getMethod("getInstance").invoke(null);
+            int[] ids = (int[]) globalType.getMethod("getDisplayIds").invoke(global);
+            StringBuilder line = new StringBuilder();
+            for (int id : ids) {
+                Object info = globalType
+                        .getMethod("getDisplayInfo", int.class)
+                        .invoke(global, id);
+                if (info != null && MirrorDisplay.DISPLAY_NAME.equals(stringField(info, "name"))) {
+                    // Our own mirror, from this session or a dying one: noise.
+                    continue;
+                }
+                if (line.length() > 0) {
+                    line.append("; ");
+                }
+                line.append(id == DISPLAY_ID ? "*" : "").append(id);
+                if (info == null) {
+                    line.append(" (gone)");
+                    continue;
+                }
+                line.append(" '").append(stringField(info, "name")).append("'");
+                line.append(' ')
+                        .append(intField(info, "logicalWidth"))
+                        .append('x')
+                        .append(intField(info, "logicalHeight"));
+                line.append(" type=").append(intField(info, "type"));
+                line.append(" state=").append(displayState(intField(info, "state")));
+                line.append(" flags=0x").append(Integer.toHexString(intField(info, "flags")));
+            }
+            Log.i(LOG_TAG, sessionToken + " displays (* = mirrored): " + line);
+        } catch (Throwable error) {
+            Log.w(LOG_TAG, sessionToken + " displays unreadable: " + MirrorDisplay.summarize(error));
+        }
+    }
+
+    private static int intField(Object target, String name) {
+        try {
+            return target.getClass().getField(name).getInt(target);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static String stringField(Object target, String name) {
+        try {
+            Object value = target.getClass().getField(name).get(target);
+            return value == null ? "" : value.toString();
+        } catch (Throwable ignored) {
+            return "?";
+        }
+    }
+
+    /** android.view.Display.STATE_*, in words. */
+    private static String displayState(int state) {
+        switch (state) {
+            case 1:
+                return "off";
+            case 2:
+                return "on";
+            case 3:
+                return "doze";
+            case 4:
+                return "doze-suspend";
+            case 5:
+                return "vr";
+            case 6:
+                return "on-suspend";
+            default:
+                return String.valueOf(state);
+        }
     }
 
     private static int parsePositive(String value, int maximum) {

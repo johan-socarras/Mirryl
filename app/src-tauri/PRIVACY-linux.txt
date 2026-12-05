@@ -1,5 +1,5 @@
 MIRRYL FOR LINUX — PRIVACY
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 WHO MAKES MIRRYL
 
@@ -69,9 +69,13 @@ Session logs from the mirroring engine. While mirroring, the engine writes one l
 
 These logs stay on your computer and are never uploaded. Mirryl keeps the most recent of them up to 5 MB per phone and deletes that phone's oldest beyond that, so one phone's sessions never push out another's. The check happens when a mirror session starts, so a long session can carry a phone over the limit while it runs and is tidied up at the next one. You can delete the folder yourself whenever you like.
 
+Diagnostic reports. From version 1.0.14, when a mirror cannot start, its window offers a "Copy report" button. Only when you press it, Mirryl puts together a short text report - the phone's make, model, chip and Android version, the Mirryl and engine versions, whether the session was over a cable or Wi-Fi, the lines the Mirryl agent wrote to the phone's system log during that session, and the last lines of that session's log - removes from it the phone's serial number, network addresses, the alias you gave the phone and the names of external displays, copies it to your PC's clipboard and saves it as a text file in ~/Documents/Mirryl/Reports. It is never uploaded or sent: it exists so that you can send it yourself, by whatever means you choose, to whoever you ask for help. The files are yours to keep or delete, and removing the Mirryl package leaves them where they are.
+
+The folder for saved files. The APK copies, the app lists and the diagnostic reports described above go in ~/Documents/Mirryl unless you choose another folder in Settings > Saved files. Then they go in a folder named Mirryl inside the one you choose (or in the one you choose, if it is already named Mirryl), so that removing a phone with "also delete its saved files" can only ever delete Mirryl's own files. Files saved before the change stay where they were. Mirryl keeps that choice in save-folder.json, in the same folder as your device list, and it never leaves your computer.
+
 The other logs, all in that same Mirryl folder and all kept for you and never uploaded: one short status file per phone that the mirroring engine overwrites on every session (mirryl-engine-<serial>.log), and the pairing log (qr_pairing.log: each step of a QR pairing). Each of these is kept under 2 MB; past that only its most recent 500 lines stay. Mirryl for Linux has no reconnection service, so there is no watcher.log.
 
-When you uninstall. Removing the package (sudo apt remove mirryl) removes the program and nothing else: Mirryl for Linux creates no startup task and no firewall rules, and the package manager does not touch your home folder. Your device list, profiles, settings and logs stay in ~/.local/share/com.awadb.assistant and ~/.local/share/Mirryl until you delete those two folders yourself, and the APK copies and app lists you saved stay in ~/Documents/Mirryl.
+When you uninstall. Removing the package (sudo apt remove mirryl) removes the program and nothing else: Mirryl for Linux creates no startup task and no firewall rules, and the package manager does not touch your home folder. Your device list, profiles, settings and logs stay in ~/.local/share/com.awadb.assistant and ~/.local/share/Mirryl until you delete those two folders yourself, and the APK copies, app lists and diagnostic reports you saved stay in ~/Documents/Mirryl, or in the folder you chose for them.
 
 CHANGES TO THIS POLICY
 

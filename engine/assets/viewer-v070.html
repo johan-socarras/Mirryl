@@ -48,22 +48,28 @@ border:1px solid #3a4150;background:#232733;color:#e8eaef;font:inherit}
 #linkButtons button:disabled{opacity:.45;cursor:default}
 #linkButtons button.primary{background:#2f6df6;border-color:#2f6df6;color:#fff}
 #linkFoot{margin:0;font-size:12px;color:#7f8797}
+/* The report button sits under the retry, smaller: it is for the person who
+   wants to send the failure to someone, not the next step for everyone. */
+#reportBtn{display:none;margin:0 auto 12px;padding:6px 12px;border-radius:8px;cursor:pointer;
+border:1px solid #3a4150;background:transparent;color:#cfd3dc;font:inherit;font-size:13px}
+#reportBtn:hover:not(:disabled){background:#2c313f}
+#reportBtn:disabled{opacity:.45;cursor:default}
 /* The cable offer is a BAR, not the overlay: here the mirror is working, and
    covering a working picture to ask an optional question would be worse than
    the confusion it is fixing. It sits over the top edge and leaves everything
    else usable while the user decides. */
-#usbBar{position:fixed;top:0;left:0;right:0;z-index:9;display:none;
+#usbBar,#inputBar{position:fixed;top:0;left:0;right:0;z-index:9;display:none;
 gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;
 background:rgba(21,23,28,.94);border-bottom:1px solid #2b2f38;color:#e8eaef;
 font:13px/1.35 "Segoe UI",system-ui,sans-serif}
-#usbBar.on{display:flex}
+#usbBar.on,#inputBar.on{display:flex}
 /* The mirror window is phone-shaped - narrow and tall, 240 px wide at its
    smallest - so this has to fold. Without wrapping, at the minimum size the
    bar ate 38% of the window and the second button ran off the right edge. */
-#usbBarText{flex:1 1 150px;margin:0}
-#usbBar button{flex:1 1 auto;padding:6px 11px;border-radius:8px;cursor:pointer;
+#usbBarText,#inputBarText{flex:1 1 150px;margin:0}
+#usbBar button,#inputBar button{flex:1 1 auto;padding:6px 11px;border-radius:8px;cursor:pointer;
 border:1px solid #3a4150;background:#232733;color:#e8eaef;font:inherit;white-space:nowrap}
-#usbBar button:hover:not(:disabled){background:#2c313f}
+#usbBar button:hover:not(:disabled),#inputBar button:hover{background:#2c313f}
 #usbBar button:disabled{opacity:.45;cursor:default}
 #usbBar button.primary{background:#2f6df6;border-color:#2f6df6;color:#fff}
 #bottomBars{position:fixed;bottom:0;left:0;right:0;z-index:9;
@@ -107,6 +113,10 @@ cursor:pointer;font:inherit;white-space:nowrap}
   <button class="primary" id="usbSwitchBtn">Switch to USB</button>
   <button id="usbStayBtn">Stay on Wi-Fi</button>
 </div>
+<div id="inputBar" role="alert">
+  <p id="inputBarText"><strong>This phone isn't letting Mirryl control it.</strong> The mirror works, but taps and keys are blocked. On the phone, open Settings › Developer options and turn on <strong>USB debugging (Security settings)</strong>. No restart needed.</p>
+  <button id="inputBarHideBtn">Hide</button>
+</div>
 <div id="bottomBars">
   <div id="gameBar">
     <p id="gameBarText"><strong>Game mode.</strong> Single keys act as swipes and are not typed into the phone.</p>
@@ -130,6 +140,7 @@ cursor:pointer;font:inherit;white-space:nowrap}
       <button id="linkPrimary"></button>
       <button id="linkSecondary"></button>
     </div>
+    <button id="reportBtn">Copy report</button>
     <p id="linkFoot"></p>
   </div>
 </div>
@@ -279,6 +290,11 @@ function noteFrameSize(width,height){
   }
   if((width>height)===wasLandscape)return;
   reshapeWindow();
+}
+function sameBytes(a,b){
+  if(a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+  return true;
 }
 function join(parts){
   let size=0;for(const part of parts)size+=part.length;
@@ -447,7 +463,7 @@ function downgradeAcceleration(){
   decoder=null;
   if(!configureDecoder())return false;
   recoveries++;
-  status.textContent="Decodificando por software";
+  status.textContent="Decoding in software";
   requestKeyframe();
   return true;
 }
@@ -480,9 +496,22 @@ function processPacket(flags,pts,data){
   packets++;lastPacketAt=performance.now();
   const configuration=(flags&1)!==0,key=(flags&2)!==0;
   if(configuration){
+    const changed=codecConfig!==null&&!sameBytes(codecConfig,data);
     codecConfig=data;
     codecName=codecFromConfig(data);
     if(codecName&&!decoder)configureDecoder();
+    else if(changed&&USE_AVCC&&decoder){
+      // The phone turned or changed size: a new SPS. In AVCC the size lives in
+      // the decoder's `description`, not in the frames, so a decoder built for
+      // the old one keeps decoding at the old size and the picture comes out
+      // squeezed. Build a new one; the keyframe that follows starts it.
+      try{if(decoder.state!=="closed")decoder.close()}catch(_){}
+      decoder=null;awaitingKey=true;packetTimes.clear();
+      configureDecoder();
+      // Ask for one now: if the encoder's first keyframe was lost on the way,
+      // the picture would stay frozen until the freeze watchdog asked.
+      requestKeyframe();
+    }
     return;
   }
   latestReceivedPts=Math.max(latestReceivedPts,pts);
@@ -570,6 +599,28 @@ const linkError=document.querySelector("#linkError");
 const linkFoot=document.querySelector("#linkFoot");
 const linkPrimary=document.querySelector("#linkPrimary");
 const linkSecondary=document.querySelector("#linkSecondary");
+const reportBtn=document.querySelector("#reportBtn");
+// One click: the engine gathers the phone's make and model, the versions, the
+// agent's log for this session and the end of the engine's log, removes the
+// serial, addresses and names, copies it and saves it. Nothing is sent.
+reportBtn.addEventListener("click",async()=>{
+  reportBtn.disabled=true;reportBtn.textContent="Making the report…";
+  let result=null;
+  try{
+    const reason=encodeURIComponent((linkBody.textContent||"").slice(0,500));
+    result=await (await fetch(`/${token}/report?reason=${reason}`,{method:"POST"})).json();
+  }catch(_){}
+  reportBtn.disabled=false;
+  if(result&&result.ok){
+    reportBtn.textContent=result.copied?"Copied":"Copy report";
+    linkFoot.textContent=(result.copied?"The report is on the clipboard. ":"")
+      +(result.path?`Saved as ${result.path}. `:"")
+      +"Nothing was sent: share it only if you want to.";
+  }else{
+    reportBtn.textContent="Copy report";
+    linkFoot.textContent="Couldn't make the report"+(result&&result.error?`: ${result.error}`:".");
+  }
+});
 // linkKind starts UNKNOWN, not "usb": the cable watcher skips its check
 // whenever it believes it is already on the cable, so a "usb" default would
 // keep the offer from ever appearing in a healthy Wi-Fi session. A guess about
@@ -618,6 +669,7 @@ function paintLink(state){
 // up describing something that is not the picture on screen. Rather than let
 // that stand, say it here and let the user choose. Nothing moves on its own.
 const usbBar=document.querySelector("#usbBar");
+const inputBar=document.querySelector("#inputBar");
 const usbSwitchBtn=document.querySelector("#usbSwitchBtn");
 const usbStayBtn=document.querySelector("#usbStayBtn");
 let usbBusy=false;
@@ -630,7 +682,8 @@ function paintUsbOffer(state){
   // the refusal for the session. Belt and braces on purpose: this is the one
   // thing the banner must never do - come back after being told no. One
   // condition is a cheap price for making that true on both sides.
-  const show=!!state.usb_offer&&state.state!=="down"&&!usbBusy&&!usbOfferAnswered;
+  const show=!!state.usb_offer&&state.state!=="down"&&!usbBusy&&!usbOfferAnswered
+    &&!inputBar.classList.contains("on");
   usbBar.classList.toggle("on",show);
 }
 
@@ -684,6 +737,29 @@ let usbOfferAnswered=false;
     if(stopping)break;
     if(usbOfferAnswered||linkDown||linkKind==="usb")continue;
     await checkLink();
+  }
+})();
+
+// Whether the phone refuses this window's taps and keys - Xiaomi and a few
+// other makers block injected input until a developer setting is on. The
+// mirror keeps working, so this is a bar like the cable offer, not the
+// overlay. It goes away by itself once the phone lets input through, and
+// "Hide" puts it away until the phone refuses again in a later session.
+let inputBarHidden=false;
+document.querySelector("#inputBarHideBtn").addEventListener("click",()=>{
+  inputBarHidden=true;inputBar.classList.remove("on");
+});
+(async function watchInput(){
+  while(!stopping){
+    await sleep(3000);
+    if(stopping)break;
+    if(linkDown)continue;
+    try{
+      const state=await (await fetch(`/${token}/input`,{cache:"no-store"})).json();
+      const show=!!state.refused&&!inputBarHidden;
+      if(show)usbBar.classList.remove("on");
+      inputBar.classList.toggle("on",show);
+    }catch(_){}
   }
 })();
 
@@ -793,6 +869,10 @@ function showStartFailure(reason){
 }
 function showRetryOnly(){
   document.querySelector("#linkButtons").style.display="";
+  // Both panels that call this are a failure to START, the case a report is
+  // for. The reconnect panel never shows it: a dropped link is not news.
+  reportBtn.style.display="block";reportBtn.disabled=false;
+  reportBtn.textContent="Copy report";
   linkPrimary.textContent="Try again";
   linkPrimary.className="primary";
   linkPrimary.disabled=false;
@@ -801,6 +881,7 @@ function showRetryOnly(){
 }
 function hideStartPanel(){
   startFailure=false;overlayMode="link";
+  reportBtn.style.display="none";
   linkSecondary.style.display="";
   if(!linkDown)overlay.classList.remove("on");
 }
@@ -1649,6 +1730,15 @@ setInterval(()=>{
   if(videoStreamActive&&!document.hidden&&packetGap<500&&renderGap>1200&&!renderFreezeActive){
     renderFreezeActive=true;renderFreezes++;
   }else if(renderGap<500||packetGap>800){renderFreezeActive=false}
+  // Packets keep arriving but nothing comes out of the decoder: the hardware
+  // decoder has stalled without reporting an error (seen with WebKitGTK on
+  // Linux, for ten seconds and more). Resetting it does not help, because it
+  // comes back the same; software decoding does. Once per session.
+  if(videoStreamActive&&!document.hidden&&decoder&&packetGap<500&&decodeGap>2500&&
+     accelMode!=="prefer-software"){
+    console.warn("Mirryl: hardware decoder stalled for "+decodeGap+" ms, switching to software");
+    downgradeAcceleration();
+  }
   const decodeP95=percentile95(decodeSamples),renderP95=percentile95(renderSamples);
   const query=`queue=${queue}&backlog=${backlog}&recoveries=${recoveries}&fps=${reportedFps}`+
     `&packets=${packets}&decoded=${decoded}&rendered=${rendered}&dropped=${dropped}`+

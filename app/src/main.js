@@ -3161,7 +3161,7 @@ if (!window.__AWADB_MAIN_LOADED__) {
     return String(text).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'phone';
   }
 
-  /** Reads the apps of each phone and saves them all in one CSV (Documents\Mirryl\Inventory). */
+  /** Reads the apps of each phone and saves them all in one CSV (<folder for saved files>\Inventory). */
   async function exportInventory(phones) {
     const connected = phones.filter((d) => deviceStatus(d) === 'connected');
     if (!connected.length) {
@@ -3573,10 +3573,6 @@ if (!window.__AWADB_MAIN_LOADED__) {
   document.getElementById('componentInventoryLink').addEventListener('click', () => callBackend('open_component_inventory_folder'));
   document.getElementById('eulaLink').addEventListener('click', () => callBackend('open_eula_folder'));
   document.getElementById('privacyLink').addEventListener('click', () => callBackend('open_privacy_folder'));
-  document.getElementById('userGuideLink').addEventListener('click', async () => {
-    const result = await callBackend('open_user_guide');
-    if (typeof result === 'string' && result.startsWith('Error')) showNotice('User guide', result.replace(/^Error:\s*/, ''));
-  });
 
   // ---------- Mirror tabs ----------
   // Every open mirror is a tab next to Home. The engine runs as its own
@@ -4038,6 +4034,51 @@ if (!window.__AWADB_MAIN_LOADED__) {
   }
   ['settingsBtn', 'homeSettingsCard'].forEach(id =>
     document.getElementById(id).addEventListener('click', refreshUpdateSettings));
+
+  // ---------- Settings: folder for saved files (saved_files.rs) ----------
+  // Picking a folder saves into a "Mirryl" folder inside it (unless it is
+  // already called that), so the path shown after a change can be one level
+  // deeper than the one picked. That is on purpose - see saved_files.rs.
+  function paintSaveFolder(state) {
+    if (!state || typeof state !== 'object') return false;
+    document.getElementById('saveFolderPath').textContent = state.folder || '(not available)';
+    document.getElementById('saveFolderResetBtn').style.display = state.is_default ? 'none' : '';
+    return true;
+  }
+  function saveFolderMessage(text) {
+    const box = document.getElementById('saveFolderMessage');
+    box.textContent = text || '';
+    box.style.display = text ? '' : 'none';
+  }
+  async function refreshSaveFolder() {
+    saveFolderMessage('');
+    paintSaveFolder(await callBackend('get_save_folder'));
+  }
+  ['settingsBtn', 'homeSettingsCard'].forEach(id =>
+    document.getElementById(id).addEventListener('click', refreshSaveFolder));
+
+  document.getElementById('saveFolderChangeBtn').addEventListener('click', async () => {
+    const button = document.getElementById('saveFolderChangeBtn');
+    button.disabled = true;
+    try {
+      const picked = await callBackend('pick_save_folder');
+      if (typeof picked !== 'string' || !picked || picked.startsWith('Error')) return;
+      const result = await callBackend('set_save_folder', { folder: picked });
+      if (paintSaveFolder(result)) saveFolderMessage('From now on, Mirryl saves files in ' + result.folder + '.');
+      else saveFolderMessage(String(result));
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById('saveFolderResetBtn').addEventListener('click', async () => {
+    const result = await callBackend('set_save_folder', { folder: null });
+    if (paintSaveFolder(result)) saveFolderMessage('Back to ' + result.folder + '.');
+    else saveFolderMessage(String(result));
+  });
+  document.getElementById('saveFolderOpenBtn').addEventListener('click', async () => {
+    const result = await callBackend('open_save_folder');
+    saveFolderMessage(typeof result === 'string' && result.startsWith('Error') ? result : '');
+  });
 
   document.getElementById('updCheckToggle').addEventListener('change', (e) =>
     callBackend('set_update_check', { on: e.target.checked }));

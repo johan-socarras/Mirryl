@@ -398,13 +398,31 @@
     <div class="setting-row">
       <div class="setting-text">
         <div class="setting-name">Theme</div>
-        <div class="setting-desc">Mirryl keeps this choice; it does not follow Windows.</div>
+        <div class="setting-desc">Mirryl keeps this choice; it does not follow the system theme.</div>
       </div>
       <div class="tabs" id="themeChoice">
         <button data-theme-value="light">Light</button>
         <button data-theme-value="dark">Dark</button>
       </div>
     </div>
+  </div>
+
+  <!-- Saved files: saved_files.rs. Copies of APKs, apps lists and the mirror
+       window's diagnostic reports all go under this one folder. -->
+  <div class="card">
+    <div class="section-label">Saved files</div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">Folder for saved files</div>
+        <div class="setting-desc"><span id="saveFolderPath"></span><br>Copies of apps, apps lists and diagnostic reports go here. Files already saved stay where they are.</div>
+      </div>
+      <div class="save-folder-buttons">
+        <button class="secondary" id="saveFolderOpenBtn">Open</button>
+        <button class="secondary" id="saveFolderChangeBtn">Change…</button>
+        <button class="secondary" id="saveFolderResetBtn" style="display:none;">Use default</button>
+      </div>
+    </div>
+    <div class="output" id="saveFolderMessage" style="display:none;"></div>
   </div>
 
   <div class="card">
@@ -499,17 +517,6 @@
         <div class="lib-desc">What Mirryl does with your data. Ships alongside the app as PRIVACY.txt.</div>
       </div>
       <a id="privacyLink">Show in folder &rarr;</a>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="section-label">Help</div>
-    <div class="license-entry">
-      <div>
-        <div class="lib-name">User guide</div>
-        <div class="lib-desc">What every screen and button of Mirryl does, with pictures. Ships alongside the app as Mirryl-User-Guide.pdf.</div>
-      </div>
-      <a id="userGuideLink">Open &rarr;</a>
     </div>
   </div>
 
@@ -623,7 +630,7 @@
       <input type="checkbox" id="rbReport">
       <span>Report it on GitHub</span>
     </label>
-    <div class="update-hint">The report opens in your browser, on GitHub, with what you wrote, the two versions and your system (for example Windows 11). Nothing is sent until you press Submit there, which needs a GitHub account.</div>
+    <div class="update-hint">The report opens in your browser, on GitHub, with what you wrote, the two versions and your system (for example Windows 11 or Ubuntu 24.04). Nothing is sent until you press Submit there, which needs a GitHub account.</div>
     <div class="update-command" id="rbCommandBox" style="display:none;">
       <div class="update-hint">On Linux, run this in a terminal to install that version:</div>
       <div class="output" id="rbCommand"></div>

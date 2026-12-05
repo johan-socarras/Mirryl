@@ -179,7 +179,37 @@ public final class ControlStreamMain {
     private static final int KIND_CLIPBOARD = 8;
     private static final int CLIPBOARD_PASTE = 1;
     private static final int STATUS_KIND_CLIPBOARD = 2;
+    /**
+     * The phone refused to let this agent inject input - see {@link #deliver}.
+     * Fixed-size, like the panel record, so a host that predates it reads the
+     * eight bytes, does not recognise the kind and carries on in step. MUST
+     * MATCH STATUS_KIND_INPUT_REFUSED in the Rust host.
+     */
+    private static final int STATUS_KIND_INPUT_REFUSED = 3;
     private static final int INJECT_ASYNC = 0;
+
+    /**
+     * What Android said the first time it refused an injected event, or null
+     * while it has not. Kept for the whole agent, not per connection: the
+     * phone's setting does not change because the PC reconnected.
+     */
+    private static volatile String inputRefused;
+
+    /** The session token, for the log lines written outside the command loop. */
+    private static volatile String logToken = "unknown";
+
+    /** The writer of the PC connected now, or null between connections. */
+    private static volatile StatusWriter activeStatus;
+
+    /**
+     * Test hook, like MIRRYL_MIRROR_DOORS: when set to 1, every injection is
+     * treated as refused with the words Android uses, so the path below can
+     * be exercised on an emulator, whose shell is always allowed to inject.
+     */
+    private static final boolean REFUSE_BY_HOOK = "1".equals(System.getenv("MIRRYL_INJECT_REFUSE"));
+    private static final String REFUSED_BY_HOOK_TEXT =
+            "Injecting input events requires the caller to have the INJECT_EVENTS permission."
+                    + " (MIRRYL_INJECT_REFUSE)";
     /**
      * Pointer coordinates arrive normalized to this range instead of in pixels.
      * Must match POINTER_SCALE in the Rust host.
@@ -196,6 +226,7 @@ public final class ControlStreamMain {
         // set-up below separately. See HostSignal.
         HostSignal.alive();
         String sessionToken = arguments.length > 0 ? arguments[0] : "unknown";
+        logToken = sessionToken;
         HostSignal.logUncaught(LOG_TAG, sessionToken);
         try {
             Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
@@ -240,6 +271,12 @@ public final class ControlStreamMain {
                                 new StatusWriter(client.getOutputStream(), sessionToken);
                         PanelPower.setListener(status);
                         ClipboardBridge.setSink(status);
+                        activeStatus = status;
+                        if (inputRefused != null) {
+                            // Refused before, on an earlier connection: this
+                            // PC has to hear it too.
+                            status.onInputRefused();
+                        }
                         try {
                             serveClient(
                                     new DataInputStream(client.getInputStream()),
@@ -255,6 +292,7 @@ public final class ControlStreamMain {
                         } finally {
                             PanelPower.setListener(null);
                             ClipboardBridge.setSink(null);
+                            activeStatus = null;
                         }
                     } finally {
                         // Whatever ended the client - clean disconnect, error,
@@ -625,8 +663,63 @@ public final class ControlStreamMain {
         KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState);
         down.setSource(InputDevice.SOURCE_KEYBOARD);
         up.setSource(InputDevice.SOURCE_KEYBOARD);
-        inject.invoke(inputManager, down, INJECT_ASYNC);
-        inject.invoke(inputManager, up, INJECT_ASYNC);
+        deliver(inputManager, inject, down);
+        deliver(inputManager, inject, up);
+    }
+
+    /**
+     * Hands one event to Android. Every injector in this file goes through here.
+     *
+     * Xiaomi (MIUI, HyperOS) and some Oppo, Vivo and Huawei builds let the shell
+     * mirror the screen but not touch it until the person turns on, in
+     * Developer options, "USB debugging (Security settings)". Until then
+     * Android answers every event with a SecurityException that says the
+     * caller needs INJECT_EVENTS. Before this method, that exception escaped
+     * the command loop and killed the agent on the first tap: the PC saw the
+     * control channel die, with nothing to tell the person.
+     *
+     * Now the refusal is told once - to the log, and to the PC as a status
+     * record so the window can name the setting - and the event is dropped.
+     * The agent stays alive: the mirror keeps working, and the setting can be
+     * turned on without restarting anything, because every later event is
+     * tried again and the first one that goes through clears the refusal.
+     * Any other failure is thrown as before.
+     */
+    private static void deliver(Object inputManager, Method inject, InputEvent event)
+            throws Exception {
+        try {
+            if (REFUSE_BY_HOOK) {
+                throw new SecurityException(REFUSED_BY_HOOK_TEXT);
+            }
+            try {
+                inject.invoke(inputManager, event, INJECT_ASYNC);
+            } catch (java.lang.reflect.InvocationTargetException wrapped) {
+                Throwable cause = wrapped.getCause();
+                if (cause instanceof SecurityException) {
+                    throw (SecurityException) cause;
+                }
+                throw wrapped;
+            }
+        } catch (SecurityException refused) {
+            if (inputRefused == null) {
+                inputRefused = MirrorDisplay.summarize(refused);
+                Log.w(LOG_TAG, logToken + " input_refused " + inputRefused);
+                StatusWriter status = activeStatus;
+                if (status != null) {
+                    status.onInputRefused();
+                }
+            }
+            return;
+        }
+        if (inputRefused != null) {
+            // The person turned the setting on while the session was open.
+            inputRefused = null;
+            Log.i(LOG_TAG, logToken + " input_allowed again");
+            StatusWriter status = activeStatus;
+            if (status != null) {
+                status.onInputAllowed();
+            }
+        }
     }
 
     private static boolean injectChars(
@@ -643,7 +736,7 @@ public final class ControlStreamMain {
             KeyEvent routed = KeyEvent.changeFlags(
                     event, event.getFlags() | KeyEvent.FLAG_SOFT_KEYBOARD);
             routed.setSource(InputDevice.SOURCE_KEYBOARD);
-            inject.invoke(inputManager, routed, INJECT_ASYNC);
+            deliver(inputManager, inject, routed);
         }
         return true;
     }
@@ -676,7 +769,7 @@ public final class ControlStreamMain {
                 0,
                 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject.invoke(inputManager, event, INJECT_ASYNC);
+        deliver(inputManager, inject, event);
         event.recycle();
     }
 
@@ -741,7 +834,7 @@ public final class ControlStreamMain {
                 0,
                 InputDevice.SOURCE_TOUCHSCREEN,
                 0);
-        inject.invoke(inputManager, event, INJECT_ASYNC);
+        deliver(inputManager, inject, event);
         event.recycle();
     }
 
@@ -787,7 +880,7 @@ public final class ControlStreamMain {
                 0,
                 InputDevice.SOURCE_MOUSE,
                 0);
-        inject.invoke(inputManager, event, INJECT_ASYNC);
+        deliver(inputManager, inject, event);
         event.recycle();
     }
 
@@ -831,6 +924,34 @@ public final class ControlStreamMain {
                 // Expected on the way out: the panel is given back BECAUSE this
                 // socket died, so the message about it has nowhere to go. The
                 // giving back already happened; only the telling failed.
+                Log.i(LOG_TAG, sessionToken + " status not sent " + error);
+            }
+        }
+
+        /** Android refuses injected input: record of kind 3, byte 6 = 1. See {@link #deliver}. */
+        synchronized void onInputRefused() {
+            writeInputRecord(true);
+        }
+
+        /** The refusal is over: the same record with byte 6 = 0. */
+        synchronized void onInputAllowed() {
+            writeInputRecord(false);
+        }
+
+        private void writeInputRecord(boolean refused) {
+            byte[] record = new byte[STATUS_RECORD_SIZE];
+            record[0] = (byte) (STATUS_MAGIC >>> 24);
+            record[1] = (byte) (STATUS_MAGIC >>> 16);
+            record[2] = (byte) (STATUS_MAGIC >>> 8);
+            record[3] = (byte) STATUS_MAGIC;
+            record[4] = (byte) STATUS_VERSION;
+            record[5] = (byte) STATUS_KIND_INPUT_REFUSED;
+            record[6] = (byte) (refused ? 1 : 0);
+            try {
+                output.write(record);
+                output.flush();
+                Log.i(LOG_TAG, sessionToken + " status input_refused=" + refused);
+            } catch (IOException error) {
                 Log.i(LOG_TAG, sessionToken + " status not sent " + error);
             }
         }

@@ -302,6 +302,9 @@ struct ViewerContext {
     capture_width: u32,
     capture_height: u32,
     window_title: String,
+    /// The name the window shows for the phone: the person's alias or the
+    /// model. Kept apart only so the diagnostic report can scrub it.
+    device_name: String,
     started: Instant,
     log: SessionLog,
     stopping: AtomicBool,
@@ -314,6 +317,11 @@ struct ViewerContext {
     /// being live. A warning that outlives the state it describes teaches
     /// people to ignore it.
     panel_off: AtomicBool,
+    /// Reported by the phone too: Android refuses the agent's taps and keys
+    /// until the person turns on a developer setting (Xiaomi, some Oppo, Vivo
+    /// and Huawei builds). The mirror works meanwhile; the window names the
+    /// setting while this is true. See ControlStreamMain.deliver.
+    input_refused: AtomicBool,
     /// Whether the picture fills the area, cutting what does not fit, instead
     /// of showing the whole screen with bars. Set from the page (Ctrl+F or the
     /// tab's Fill button) and kept here so the next page - the window after the
@@ -406,10 +414,12 @@ pub fn run(adb: &AdbClient, serial: &str) -> Result<(), String> {
         capture_width,
         capture_height,
         window_title: format!("Mirryl Connect — {device_name}"),
+        device_name: device_name.clone(),
         started: Instant::now(),
         log,
         stopping: AtomicBool::new(false),
         panel_off: AtomicBool::new(false),
+        input_refused: AtomicBool::new(false),
         fill: AtomicBool::new(false),
         active_video: Mutex::new(None),
         active_audio: Mutex::new(None),
@@ -850,10 +860,31 @@ fn handle_request(mut stream: TcpStream, context: Arc<ViewerContext>) -> Result<
         );
         return respond(&mut stream, "200 OK", "application/json", body.as_bytes());
     }
+    if method == "GET" && route == "input" {
+        // Whether the phone refuses the agent's input. Polled by the window
+        // every few seconds; a local request with a one-field answer.
+        let body = format!(
+            "{{\"refused\":{}}}",
+            context.input_refused.load(Ordering::Relaxed)
+        );
+        return respond(&mut stream, "200 OK", "application/json", body.as_bytes());
+    }
     if method == "POST" && route.starts_with("view?") {
         let fill = query_value(&route[5..], "fill").as_deref() == Some("1");
         context.fill.store(fill, Ordering::Relaxed);
         return respond(&mut stream, "204 No Content", "text/plain", b"");
+    }
+    if method == "POST" && (route == "report" || route.starts_with("report?")) {
+        // The one-click diagnostic report of the failure panel. Built here,
+        // where adb and the session log are, scrubbed in report.rs, put on the
+        // clipboard and saved in Reports in the folder for saved files. Sent nowhere.
+        let reason = route
+            .split_once('?')
+            .and_then(|(_, query)| query_value(query, "reason"))
+            .map(|value| crate::report::percent_decode(value, 600))
+            .unwrap_or_default();
+        let body = save_diagnostic_report(&context, &reason);
+        return respond(&mut stream, "200 OK", "application/json", body.as_bytes());
     }
     if method == "POST" && route == "dismiss-game-hint" {
         dismiss_game_hint(&context);
@@ -1910,6 +1941,7 @@ fn start_status_reader(context: &Arc<ViewerContext>, mut stream: TcpStream) {
     const STATUS_VERSION: u8 = 1;
     const STATUS_KIND_PANEL: u8 = 1;
     const STATUS_KIND_CLIPBOARD: u8 = 2;
+    const STATUS_KIND_INPUT_REFUSED: u8 = 3;
     const STATUS_RECORD_SIZE: usize = 8;
 
     let context = Arc::clone(context);
@@ -1939,6 +1971,14 @@ fn start_status_reader(context: &Arc<ViewerContext>, mut stream: TcpStream) {
                 context
                     .log
                     .message("control", "panel_state", if off { "off" } else { "on" });
+            } else if record[5] == STATUS_KIND_INPUT_REFUSED {
+                let refused = record[6] != 0;
+                context.input_refused.store(refused, Ordering::Relaxed);
+                context.log.message(
+                    "control",
+                    "input_refused",
+                    if refused { "yes" } else { "no" },
+                );
             } else if record[5] == STATUS_KIND_CLIPBOARD {
                 // The phone's clipboard changed: header, then the byte count,
                 // then the text - see StatusWriter.onPhoneClipboard.
@@ -1976,6 +2016,8 @@ fn start_status_reader(context: &Arc<ViewerContext>, mut stream: TcpStream) {
         // it loses this socket. Leaving the flag set would leave the window
         // warning about a screen that is on.
         context.panel_off.store(false, Ordering::Relaxed);
+        // The agent says it again on the next connection if it still holds.
+        context.input_refused.store(false, Ordering::Relaxed);
     });
 }
 
@@ -3658,6 +3700,186 @@ fn agent_stderr_tail(context: &Arc<ViewerContext>, component: &'static str, path
         .log
         .message(component, "agent_stderr", &tail_chars(&text, LOGGED_CHARS));
     format!(". The agent said: {}", tail_chars(&text, SHOWN_CHARS))
+}
+
+/// Builds the diagnostic report, copies it and saves it; answers the page in
+/// JSON with what happened to each. See report.rs for what it may contain.
+fn save_diagnostic_report(context: &Arc<ViewerContext>, reason: &str) -> String {
+    let text = build_diagnostic_report(context, reason);
+    let copied = set_pc_clipboard(&text);
+    let saved = save_report_file(&text);
+    context.log.event(
+        "report",
+        "diagnostic_report",
+        &format!(
+            "\"chars\":{},\"copied\":{},\"saved\":{}",
+            text.chars().count(),
+            copied.is_ok(),
+            saved.is_ok()
+        ),
+    );
+    format!(
+        "{{\"ok\":{},\"copied\":{},\"path\":\"{}\",\"error\":\"{}\"}}",
+        copied.is_ok() || saved.is_ok(),
+        copied.is_ok(),
+        crate::diagnostics::json_escape(
+            &saved.as_ref().map(|path| path.display().to_string()).unwrap_or_default()
+        ),
+        crate::diagnostics::json_escape(
+            &[copied.err(), saved.err()].into_iter().flatten().collect::<Vec<_>>().join("; ")
+        )
+    )
+}
+
+fn build_diagnostic_report(context: &Arc<ViewerContext>, reason: &str) -> String {
+    let serial = context.serial();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let (year, month, day, hour, minute, second) = crate::report::utc_from_unix(now);
+    let created = format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02} UTC");
+
+    // The factory identity of the phone, and nothing that is the person's.
+    const PROPERTIES: [(&str, &str); 9] = [
+        ("Manufacturer", "ro.product.manufacturer"),
+        ("Brand", "ro.product.brand"),
+        ("Model", "ro.product.model"),
+        ("Device", "ro.product.device"),
+        ("Android", "ro.build.version.release"),
+        ("API level", "ro.build.version.sdk"),
+        ("Chip maker", "ro.soc.manufacturer"),
+        ("Chip", "ro.soc.model"),
+        ("Platform", "ro.board.platform"),
+    ];
+    let script = PROPERTIES
+        .iter()
+        .map(|(_, key)| format!("getprop {key}"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let phone = match adb_command(&context.adb)
+        .args(["-s", &serial, "shell", &script])
+        .output()
+    {
+        Ok(output) => {
+            let values = String::from_utf8_lossy(&output.stdout).replace('\r', "");
+            let values: Vec<&str> = values.lines().collect();
+            PROPERTIES
+                .iter()
+                .enumerate()
+                .map(|(index, (label, _))| {
+                    let value = values.get(index).map(|value| value.trim()).unwrap_or("");
+                    format!("{label}: {}", if value.is_empty() { "-" } else { value })
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        Err(error) => format!("(the phone could not be asked: {error})"),
+    };
+
+    // Only this session's lines: every agent line carries the session token.
+    let agent_log = adb_command(&context.adb)
+        .args([
+            "-s", &serial, "logcat", "-d", "-v", "time", "-s",
+            "MirrylVideo:*", "MirrylControl:*", "MirrylAudio:*", "MirrylPanel:*",
+        ])
+        .output()
+        .map(|output| {
+            let text = String::from_utf8_lossy(&output.stdout).replace('\r', "");
+            let lines: Vec<&str> = text.lines().filter(|line| line.contains(&context.token)).collect();
+            crate::report::last_lines(&crate::report::thin_ticks(&lines, 10), 150)
+        })
+        .unwrap_or_default();
+
+    let session_log = std::fs::read_to_string(context.log.path())
+        .map(|text| {
+            // The engine copies the agent's per-second lines and writes its own
+            // per-second snapshot; thinned, so the last lines are events.
+            let recent = crate::report::last_lines(&text, 400);
+            let lines: Vec<&str> = recent.lines().collect();
+            crate::report::last_lines(&crate::report::thin_ticks(&lines, 5), 80)
+        })
+        .unwrap_or_default();
+
+    let app_version = std::env::var("MIRRYL_APP_VERSION").unwrap_or_default();
+    let mut secrets = crate::report::Secrets::new();
+    secrets.add(&serial, "<phone>");
+    secrets.add(&context.hardware_serial, "<serial>");
+    if let Some(address) = &context.wifi_address {
+        secrets.add(address, "<phone>");
+    }
+    secrets.add(&context.device_name, "<phone name>");
+    secrets.add(&context.token, "<session>");
+    crate::report::render_capped(
+        &crate::report::Pieces {
+            created: &created,
+            app_version: &app_version,
+            engine_version: ENGINE_VERSION,
+            link: if is_usb_transport(&serial) { "USB" } else { "Wi-Fi" },
+            reason,
+            phone: &phone,
+            agent_log: &agent_log,
+            session_log: &session_log,
+        },
+        &secrets,
+    )
+}
+
+/// <folder for saved files>\Reports\mirryl-report-<UTC time>.txt, like the
+/// other files Mirryl leaves for the person. The app hands the folder over in
+/// MIRRYL_SAVE_DIR (the one chosen in its Settings); run on its own, the
+/// engine uses Mirryl in the real Documents folder.
+fn save_report_file(text: &str) -> Result<PathBuf, String> {
+    let base = match std::env::var_os("MIRRYL_SAVE_DIR").map(PathBuf::from) {
+        Some(folder) if folder.is_absolute() => folder,
+        _ => documents_dir().map(|documents| documents.join("Mirryl")).ok_or_else(|| "no home folder".to_owned())?,
+    };
+    let folder = base.join("Reports");
+    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let (year, month, day, hour, minute, second) = crate::report::utc_from_unix(now);
+    let path = folder.join(format!(
+        "mirryl-report-{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}.txt"
+    ));
+    // CRLF on Windows, so Notepad of any age shows lines, not one long row.
+    let text = if cfg!(windows) { text.replace('\n', "\r\n") } else { text.to_owned() };
+    std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(path)
+}
+
+/// The Documents folder Windows says, not "<home>\Documents": OneDrive moves
+/// it to %USERPROFILE%\OneDrive\Documents, and the hand-built path saved where
+/// Explorer does not show it (error 56, 2026-12-05). Same as the app's
+/// saved_files.rs, which asks through `dirs`.
+#[cfg(windows)]
+fn documents_dir() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+    // SAFETY: SHGetKnownFolderPath hands back a NUL-terminated string that the
+    // caller owns and frees with CoTaskMemFree, which happens right after
+    // copying it, success or not.
+    let known = unsafe {
+        SHGetKnownFolderPath(&FOLDERID_Documents, KNOWN_FOLDER_FLAG(0), None).ok().map(|raw| {
+            let path = raw.to_string().ok();
+            CoTaskMemFree(Some(raw.0 as *const _));
+            path
+        })
+    };
+    known.flatten().map(PathBuf::from).or_else(home_documents)
+}
+
+#[cfg(not(windows))]
+fn documents_dir() -> Option<PathBuf> {
+    home_documents()
+}
+
+fn home_documents() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(|home| PathBuf::from(home).join("Documents"))
 }
 
 /// Runs of whitespace, newlines included, folded to one space.

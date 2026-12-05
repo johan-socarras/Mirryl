@@ -28,7 +28,9 @@ raw-window-handle = "0.6"
 # the extra modules rather than pulling in a new version.
 # DataExchange/Memory/Ole: writing the phone's copied text to the Windows
 # clipboard (viewer.rs, set_pc_clipboard) - more modules, same crate.
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_JobObjects", "Win32_Security", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
+# Com/UI_Shell: the real Documents folder through SHGetKnownFolderPath when the
+# engine runs without the app (viewer.rs, documents_dir) - same crate again.
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_JobObjects", "Win32_Security", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Com", "Win32_UI_Shell"] }
 
 # Linux: the same tao window and wry web view as Windows, over GTK + WebKitGTK
 # instead of Win32 + WebView2. `os-webview` is what turns the WebKitGTK backend

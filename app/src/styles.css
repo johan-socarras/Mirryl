@@ -266,6 +266,8 @@ input.device-alias-input { width: auto; margin-bottom: 0; padding: 4px 8px; font
 .setting-text { min-width: 0; }
 .setting-name { font-size: 14px; font-weight: 600; color: var(--text); }
 .setting-desc { font-size: 12.5px; color: var(--textMuted); margin-top: 3px; line-height: 1.5; }
+#saveFolderPath { color: var(--text); word-break: break-all; }
+.save-folder-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
 /* The capture box. Monospace because it holds a key combination, and fixed
    width so the row does not jump between "Ctrl+O" and "Press a key…". */
 .shortcut-box { font-family: 'JetBrains Mono', Consolas, ui-monospace, monospace; font-size: 12.5px; font-weight: 600; min-width: 150px; text-align: center; padding: 9px 12px; }
