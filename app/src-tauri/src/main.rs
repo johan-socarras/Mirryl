@@ -63,7 +63,7 @@ fn app_dir() -> Option<PathBuf> {
 /// The folder Tauri's `app_data_dir()` gives this app, for the code that has
 /// no `AppHandle` to ask: `%APPDATA%\com.awadb.assistant` on Windows,
 /// `~/.local/share/com.awadb.assistant` on Linux. The settings the engine is
-/// handed (keybindings, window position, the game hint) and the files staged
+/// handed (keybindings, window position) and the files staged
 /// for the phone live here.
 fn roaming_app_dir() -> Option<PathBuf> {
     #[cfg(windows)]
@@ -78,9 +78,8 @@ fn roaming_app_dir() -> Option<PathBuf> {
 /// for what the installer shipped.
 ///
 /// For the installer the two are the same folder: it installs per user into
-/// `%LOCALAPPDATA%\Mirryl`. They differ in a Microsoft Store (MSIX) package,
-/// whose program folder (`C:\Program Files\WindowsApps\…`) is read-only to
-/// everyone, and in the Linux package, which lives under `/usr`.
+/// `%LOCALAPPDATA%\Mirryl`. They differ in the Linux package, which lives
+/// under `/usr`.
 ///
 /// Resolved through the Known Folders API (`dirs` → SHGetKnownFolderPath), not
 /// `%LOCALAPPDATA%`: an environment variable can be repointed by any process of
@@ -91,95 +90,6 @@ fn local_data_dir() -> Option<PathBuf> {
     let dir = dirs::data_local_dir()?.join("Mirryl");
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
-}
-
-/// True when this copy runs from a Microsoft Store (MSIX) package.
-///
-/// The package changes what Mirryl must NOT do: the Store deletes the
-/// versioned install folder on every update and runs nothing on uninstall, so
-/// firewall rules keyed by that folder and a scheduled task pointing into it
-/// break on the first update and are left behind forever. In the package both
-/// are declared
-/// in its manifest instead - `windows.firewallRules` and a `windows.startupTask`
-/// that runs `Mirryl.exe --watcher` at sign-in - and Windows creates, updates
-/// and removes them itself, without administrator. So in the package nothing
-/// here registers the task or creates rules, and the health check has nothing
-/// to report about them. The regular install is untouched.
-#[cfg(windows)]
-fn is_store_package() -> bool {
-    static PACKAGED: OnceLock<bool> = OnceLock::new();
-    *PACKAGED.get_or_init(|| {
-        use windows_sys::Win32::Foundation::APPMODEL_ERROR_NO_PACKAGE;
-        use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
-        // Asked with an empty buffer on purpose: an unpackaged process gets
-        // APPMODEL_ERROR_NO_PACKAGE, a packaged one ERROR_INSUFFICIENT_BUFFER
-        // with the length it would need. The name itself is not wanted.
-        let mut len: u32 = 0;
-        let rc = unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) };
-        rc != APPMODEL_ERROR_NO_PACKAGE
-    })
-}
-
-/// What Repair and the firewall fix answer in the Store package. "Done." first
-/// because that is what the UI tests for: nothing failed, there was simply
-/// nothing of ours to change.
-#[cfg(windows)]
-const STORE_FIREWALL_NOTE: &str = "Done. In the Microsoft Store version Windows manages Mirryl's firewall rules and its auto-reconnect watcher; there is nothing to repair here.";
-
-/// The app execution alias the Store manifest declares for its adb.exe
-/// (windows.appExecutionAlias). Must match the manifest - see
-/// start_store_watcher for why the watcher needs it.
-#[cfg(windows)]
-const STORE_ADB_ALIAS: &str = "mirryl-adb.exe";
-
-/// What finishing setup answers in the Store package (install_watcher).
-#[cfg(windows)]
-const STORE_WATCHER_NOTE: &str = "Done. Auto-reconnect is running, and starts every time you sign in to Windows. You can turn it off in Windows Settings > Apps > Startup.";
-
-/// Starts the auto-reconnect watcher as a hidden PowerShell child - the Store
-/// package's replacement for the `AutoWifiADB-Watcher` scheduled task.
-///
-/// Called by `Mirryl.exe --watcher`, which is what the manifest's startup task
-/// runs at sign-in, and by `install_watcher` so pairing a phone does not have
-/// to wait for the next sign-in. Two at once cannot happen: watcher.ps1 takes a
-/// named mutex and the second one exits.
-///
-/// `-DataDir` because the watcher writes its log beside itself by default, and
-/// inside the package that folder is read-only (see `local_data_dir`).
-#[cfg(windows)]
-fn start_store_watcher() -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let watcher = watcher_script_path()
-        .ok_or_else(|| "watcher.ps1 was not found next to Mirryl.exe".to_string())?;
-    let data_dir =
-        local_data_dir().ok_or_else(|| "the Mirryl data folder could not be created".to_string())?;
-    let mut cmd = Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&watcher)
-        .arg("-DataDir")
-        .arg(&data_dir);
-    // The package's adb through its app execution alias, not by path: Windows
-    // starts this PowerShell OUTSIDE the package (it is a Windows program, not
-    // ours), and from there executing a file inside WindowsApps is denied:
-    // every adb call of the watcher fails with "Access is denied". The alias,
-    // declared in the manifest, runs the same adb.exe
-    // inside the package whoever calls it. Checked on disk rather than by
-    // is_store_package(): the watcher of an updated version is started by the
-    // old one, without package identity, and still needs it.
-    if let Some(alias) = dirs::data_local_dir()
-        .map(|d| d.join("Microsoft").join("WindowsApps").join(STORE_ADB_ALIAS))
-        .filter(|p| p.exists())
-    {
-        cmd.arg("-AdbPath").arg(alias);
-    }
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW);
-    cmd.spawn()
-        .map(|_| ())
-        .map_err(|e| format!("could not start the watcher: {e}"))
 }
 
 /// Prefers the adb bundled alongside this app so it works out of the box
@@ -1412,15 +1322,6 @@ fn keybindings_path_for_engine() -> Option<PathBuf> {
     roaming_app_dir().map(|dir| dir.join("keybindings.json"))
 }
 
-/// Where the engine remembers "don't show the game-mode hint again".
-///
-/// A plain marker file, not JSON, on purpose - the engine writes this one
-/// itself (the app never touches it), same as MIRRYL_WINDOW_STATE_FILE. The
-/// content does not matter, only whether the file exists.
-fn game_hint_path_for_engine() -> Option<PathBuf> {
-    roaming_app_dir().map(|dir| dir.join("game-hint-dismissed.txt"))
-}
-
 #[tauri::command]
 fn get_keybindings(app: tauri::AppHandle) -> String {
     // "{}" rather than an error when there is nothing saved yet: the settings
@@ -2179,7 +2080,7 @@ fn sanitize_for_filename(value: &str) -> String {
     // Guarded here, once, rather than at each call site: the next caller that
     // joins this onto a directory inherits the fix instead of the bug.
     if safe.is_empty() || safe.chars().all(|c| c == '.') {
-        "desconocido".to_string()
+        "unknown".to_string()
     } else {
         safe
     }
@@ -2824,13 +2725,6 @@ Wi-Fi network with Wireless debugging on, or plug it in by USB."
     if let Some(path) = keybindings_path_for_engine() {
         cmd.env("MIRRYL_KEYBINDINGS_FILE", path);
     }
-    // Same idea, opposite direction: the engine WRITES to this one (a click on
-    // "Don't show again" in the mirror window), the app never does. Handed
-    // over so the engine still does not get to decide where its own state
-    // lives - see window_state_path in native_window.rs for the same rule.
-    if let Some(path) = game_hint_path_for_engine() {
-        cmd.env("MIRRYL_GAME_HINT_FILE", path);
-    }
     // Without this the engine's own hidden adb children still flash console
     // windows on screen.
     #[cfg(windows)]
@@ -3156,9 +3050,6 @@ try {{
 #[cfg(windows)]
 #[tauri::command]
 async fn firewall_fix() -> String {
-    if is_store_package() {
-        return STORE_FIREWALL_NOTE.to_string();
-    }
     let out = run_powershell_elevated(&firewall_repair_script());
     if is_elevated_early_return(&out) {
         return out;
@@ -3242,16 +3133,6 @@ struct SystemHealth {
 #[cfg(windows)]
 #[tauri::command]
 async fn system_health(app: tauri::AppHandle) -> SystemHealth {
-    // In the Store package Windows owns both pieces (see is_store_package):
-    // there is no task or rule of ours to find, and nothing Repair could do.
-    if is_store_package() {
-        return SystemHealth {
-            needs_watcher_fix: false,
-            needs_firewall_fix: false,
-            watcher: "store".to_string(),
-            firewall: "store".to_string(),
-        };
-    }
     let exe = env::current_exe()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
@@ -3398,9 +3279,6 @@ async fn repair_system(app: tauri::AppHandle, watcher: bool, firewall: bool) -> 
     if !watcher && !firewall {
         return "Done. Nothing needed repairing.".to_string();
     }
-    if is_store_package() {
-        return STORE_FIREWALL_NOTE.to_string();
-    }
     let mut script = String::new();
     if watcher {
         match watcher_script_path() {
@@ -3438,17 +3316,6 @@ async fn repair_system(_app: tauri::AppHandle, _watcher: bool, _firewall: bool) 
 async fn install_watcher(app: tauri::AppHandle) -> String {
     // The watcher only ever reconnects wireless devices - a cable needs no
     // watching - so it belongs to the same tier as Wi-Fi.
-    // Store package: the manifest's startup task already runs the watcher at
-    // every sign-in. Start it now as well, so pairing works the same day
-    // instead of after the next sign-in - the job Start-ScheduledTask does in
-    // watcher_repair_script.
-    if is_store_package() {
-        set_watcher_wanted(&app, true);
-        return match start_store_watcher() {
-            Ok(()) => STORE_WATCHER_NOTE.to_string(),
-            Err(e) => format!("Error: {e}"),
-        };
-    }
     let watcher_path = match watcher_script_path() {
         Some(p) => p,
         None => {
@@ -4053,17 +3920,6 @@ fn main() {
     #[cfg(windows)]
     if let Some(code) = handle_setup_repair_argument() {
         std::process::exit(code);
-    }
-    // Same for the Store package's start at sign-in: the manifest launches
-    // `Mirryl.exe --watcher`, which starts the watcher and exits without
-    // opening any window (see start_store_watcher).
-    #[cfg(windows)]
-    if env::args().nth(1).as_deref() == Some("--watcher") {
-        if let Err(e) = start_store_watcher() {
-            log_activity(&format!("--watcher: {e}"));
-            std::process::exit(1);
-        }
-        std::process::exit(0);
     }
 
     // Before anything reads the settings: a newer version may have left

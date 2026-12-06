@@ -1,8 +1,8 @@
 # Generates the two images NSIS/Tauri use to dress the installer:
-#   installer-header.bmp    150x57   top-left corner of the inner pages
-#                                    (License, etc.) - NSIS draws the
-#                                    title TO THE RIGHT of this image,
-#                                    not on top of it, so they never clash.
+#   installer-header-dark.bmp 150x57 top of the inner pages of the installer
+#                                    and the uninstaller (License, etc.) -
+#                                    NSIS draws the title TO THE RIGHT of
+#                                    this image, not on top of it.
 #   installer-sidebar.bmp   164x314  full-height panel on Welcome and
 #                                    Finish - the text of those pages lives
 #                                    in the column next to it, also not on
@@ -13,11 +13,9 @@
 # with that text sooner or later. NSIS keeps image and text in separate
 # columns.
 #
-# Colours from Mirryl's palette: the header uses the light theme (bg #f3f5ff,
-# accent #07717f) to match the white background of the inner pages; the side
-# panel uses the DARK theme (bg #070914, accent #65e7ff) because the Mirryl
-# icon already carries its own dark background - a dark panel lets it blend in
-# without a visible box around it.
+# Colours from Mirryl's dark theme (bg #070914, accent #65e7ff) for both: the
+# installer's pages are dark too (MUI_BGCOLOR in installer-template.nsi), so
+# the header strip and the side panel join the page without a visible box.
 #
 # NOTE: run with powershell.exe (5.1), NOT pwsh: System.Drawing can be broken
 # in pwsh 7.
@@ -26,12 +24,9 @@ Add-Type -AssemblyName System.Drawing
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $iconSrc = Join-Path $here "icons\128x128@2x.png"
-$headerOut = Join-Path $here "installer-header.bmp"
+$headerOut = Join-Path $here "installer-header-dark.bmp"
 $sidebarOut = Join-Path $here "installer-sidebar.bmp"
 
-$colBgLight    = [System.Drawing.ColorTranslator]::FromHtml("#f3f5ff")
-$colSurface    = [System.Drawing.ColorTranslator]::FromHtml("#ffffff")
-$colAccentLight = [System.Drawing.ColorTranslator]::FromHtml("#07717f")
 
 $colBgDark     = [System.Drawing.ColorTranslator]::FromHtml("#070914")
 $colSurfaceDark = [System.Drawing.ColorTranslator]::FromHtml("#111525")
@@ -51,7 +46,7 @@ function New-HighQualityGraphics($bmp) {
 $hw = 150; $hh = 57
 $header = New-Object System.Drawing.Bitmap $hw, $hh, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
 $g = New-HighQualityGraphics $header
-$g.Clear($colSurface)
+$g.Clear($colBgDark)
 
 $icon = [System.Drawing.Image]::FromFile($iconSrc)
 $iconSize = 36
@@ -60,7 +55,7 @@ $g.DrawImage($icon, 10, $iconY, $iconSize, $iconSize)
 $icon.Dispose()
 
 $fontHeader = New-Object System.Drawing.Font("Segoe UI Semibold", 13, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
-$brushHeader = New-Object System.Drawing.SolidBrush($colAccentLight)
+$brushHeader = New-Object System.Drawing.SolidBrush($colAccentDark)
 $g.DrawString("Mirryl", $fontHeader, $brushHeader, 10 + $iconSize + 8, [int](($hh - 17) / 2))
 
 $g.Dispose()

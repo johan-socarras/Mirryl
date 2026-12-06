@@ -1,6 +1,6 @@
 [package]
 name = "autowifiadb-assistant"
-version = "1.0.14"
+version = "1.0.15"
 edition = "2021"
 
 [build-dependencies]
@@ -59,10 +59,6 @@ p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 # owner-only DACL on pc_identity.json (matriculation.rs). Same crate, same
 # version - only more of its bindings switched on, nothing new in the
 # dependency graph.
-#
-# Win32_Storage_Packaging_Appx: GetCurrentPackageFullName, to tell the
-# Microsoft Store package apart from the regular install (main.rs,
-# is_store_package). Same crate again.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
@@ -71,12 +67,11 @@ windows-sys = { version = "0.59", features = [
     "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
-    "Win32_Storage_Packaging_Appx",
     "Win32_System_Threading",
 ] }
 # %LOCALAPPDATA% through SHGetKnownFolderPath rather than the environment
 # variable (main.rs, local_data_dir): the writable folder for logs and the
-# scratch scripts, which the Store package cannot keep next to the exe. Not a
+# scratch scripts, kept apart from the program folder. Not a
 # new component in the licence inventory: dirs 6.0.0 is already linked in,
 # transitively, through Tauri.
 dirs = "6"

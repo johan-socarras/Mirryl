@@ -1,11 +1,8 @@
 # Independent implementation boundary
 
-> Renamed from `CLEAN_ROOM.md` on 2026-08-18. The old title was wrong: a
-> clean-room process requires two separated teams — one that inspects the
-> original and writes a specification, and a second, with no exposure to the
-> original, that implements from that specification alone. That is not what
-> happened here, and claiming it invited a contradiction that a reviewer would
-> find immediately. What follows describes what was actually done.
+> This is not a clean-room process, which takes two separated teams (one that
+> inspects the original and writes a specification, another that never sees the
+> original). What follows describes what was actually done.
 
 ## Objective
 
@@ -58,7 +55,8 @@ before any code was written.
 
 ## Implementation controls
 
-1. Every subsystem starts from a Mirador design document.
+1. Every subsystem starts from a Mirador design document (Mirador is the
+   engine's internal name; these documents are internal and not published).
 2. The wire protocol is independently specified and versioned before coding.
 3. New code cites only platform documentation when a non-obvious API is used.
 4. Tests are written from Mirador requirements, not ported from reference tests.
@@ -174,5 +172,5 @@ this document does not authorise or describe that work.
 
 ## Legal note
 
-This file records engineering controls and is not legal advice. A commercial
-release should receive jurisdiction-specific counsel and a dependency audit.
+This file records engineering controls and is not legal advice. A release
+should receive jurisdiction-specific counsel and a dependency audit.

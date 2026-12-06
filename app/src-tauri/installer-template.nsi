@@ -222,7 +222,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; 2. License Page (if defined)
 !if "${LICENSE}" != ""
   !define MUI_PAGE_HEADER_TEXT "The license"
-  !define MUI_PAGE_HEADER_SUBTEXT "Short version: it is yours to use on the computers you own."
+  !define MUI_PAGE_HEADER_SUBTEXT "Short version: free for any use; just don't build a competing product with it."
   !define MUI_LICENSEPAGE_TEXT_TOP "Scroll to the end to read it all, then tick the box below."
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
   ; Mirryl customization: stock MUI_PAGE_LICENSE with no style define shows
@@ -823,6 +823,12 @@ Section Install
   Delete "$INSTDIR\engine\mirryl-engine.exe.old"
   Delete "$INSTDIR\engine\WebView2Loader.dll.old"
 
+  ; Mirryl: files older versions shipped and this one no longer does. NSIS
+  ; only writes what this version carries, so without this they stayed in the
+  ; folder for good, and the uninstaller (which removes only what it wrote)
+  ; left them too (error 58, 2026-12-05). The user guide went in 1.0.14.
+  Delete "$INSTDIR\Mirryl-User-Guide.pdf"
+
   ; Create uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -1154,6 +1160,10 @@ Section Uninstall
   Delete "$INSTDIR\platform-tools\AdbWinApi.dll.old"
   Delete "$INSTDIR\platform-tools\AdbWinUsbApi.dll.old"
   Delete "$INSTDIR\engine\mirryl-engine.exe.old"
+  Delete "$INSTDIR\engine\WebView2Loader.dll.old"
+  ; What an older version shipped and a newer one stopped carrying, for a PC
+  ; that was never updated after the change (error 58).
+  Delete "$INSTDIR\Mirryl-User-Guide.pdf"
   Delete "$INSTDIR\watcher.log"
   Delete "$INSTDIR\qr_pairing.log"
   ; setup.log is written by this installer and by `Mirryl.exe --repair-setup`;

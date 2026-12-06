@@ -1,16 +1,9 @@
 param(
     [int]$IntervalSeconds = 25,
     # Where the log and targets.txt live. Beside this script by default, which
-    # is what the installer's scheduled task uses. The Microsoft Store package
-    # passes %LOCALAPPDATA%\Mirryl instead: its own folder is read-only
-    # (main.rs, start_store_watcher).
+    # is what the installer's scheduled task uses.
     [string]$DataDir = $PSScriptRoot,
-    # The adb to call. Empty means the one beside this script. The Store
-    # package passes its app execution alias (mirryl-adb.exe): Windows only
-    # lets a process running INSIDE the package execute the package's adb.exe,
-    # and this PowerShell is a Windows program, so Windows starts it outside,
-    # where every call fails with "Access is denied". The alias starts that
-    # same adb.exe inside the package whoever calls it.
+    # The adb to call. Empty means the one beside this script.
     [string]$AdbPath = ""
 )
 
@@ -121,11 +114,30 @@ function Send-Seal {
     $hashHex = -join ($sha256.ComputeHash($bytes) | ForEach-Object { $_.ToString("x2") })
     $sha256.Dispose()
     $json = '{"v":"' + $hashHex + '","ts":' + $ts + '}'
-    $tmp = Join-Path $env:TEMP "mirryl-seal-$ts.json"
-    # ASCII, not the default utf8: Windows PowerShell 5.1's utf8 writes a BOM,
-    # which would land before the "{" and break the Android side's JSON parse.
-    # The content is all ASCII (hex digits + JSON punctuation) so this is safe.
-    Set-Content -LiteralPath $tmp -Value $json -NoNewline -Encoding ascii
+    # Like stage_private_file in main.rs: in this user's own folder, under a
+    # random name, created exclusively. In %TEMP% under a name built from the
+    # time, another account with Modify there could swap the file between the
+    # write and the push. ASCII bytes, no BOM: a BOM before the "{" would break
+    # the Android side's JSON parse.
+    $random = New-Object byte[] 8
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($random)
+    $rng.Dispose()
+    $name = -join ($random | ForEach-Object { $_.ToString("x2") })
+    $tmp = Join-Path $DataDir "mirryl-seal-$name.json"
+    try {
+        $stream = [System.IO.File]::Open($tmp, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+        try {
+            $data = [System.Text.Encoding]::ASCII.GetBytes($json)
+            $stream.Write($data, 0, $data.Length)
+        } finally {
+            $stream.Dispose()
+        }
+    } catch {
+        Write-Log "Could not stage the seal for ${Target}: $($_.Exception.Message)"
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+        return
+    }
     $null = Invoke-AdbTimeout -Arguments @("-s", $Target, "push", $tmp, "/sdcard/Android/data/com.mirryl.app/files/.mstate") -TimeoutSeconds 20
     Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
     Set-BatteryExemption -Target $Target
@@ -898,11 +910,8 @@ function Invoke-WatcherCycle {
 }
 
 # One watcher per PC. Two would dial the same phones and fight over the same
-# devices.json every cycle - and since the Store package starts one at every
-# sign-in, and again right after pairing, a second launch is normal, not an
-# accident. Global\ because the installer's task runs in session 0 and the
-# Store one in the user's session; Local\ would not see the other. A mutex
-# left abandoned by a watcher that was killed counts as ours.
+# devices.json every cycle. Global\ so a watcher in another session sees it
+# too. A mutex left abandoned by a watcher that was killed counts as ours.
 $script:WatcherMutex = New-Object System.Threading.Mutex($false, "Global\Mirryl-Watcher")
 $owned = $false
 try { $owned = $script:WatcherMutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
@@ -975,41 +984,20 @@ function Test-ScriptReplaced {
 }
 
 while ($true) {
-    # The folder this script runs from can disappear under it. In the
-    # Microsoft Store package that is every update: Windows installs the new
-    # version beside the old one and deletes the old folder, but does not stop
-    # this process. Left running, it would keep the mutex above and call an
-    # adb.exe that no longer exists, so the new version's watcher would exit at
-    # once. So it hands over: release the mutex, start the new version's
-    # watcher, exit.
+    # The folder this script runs from can disappear under it (Mirryl was
+    # uninstalled). Left running, it would keep the mutex above and call an
+    # adb.exe that no longer exists, so it releases the mutex and exits.
     if (-not (Test-Path -LiteralPath $ScriptDir)) {
-        Write-Log "This watcher's folder is gone ($ScriptDir) - the app was updated or removed. Exiting."
+        Write-Log "This watcher's folder is gone ($ScriptDir) - Mirryl was removed. Exiting."
         $script:WatcherMutex.ReleaseMutex()
         $script:WatcherMutex.Dispose()
-        # Only a Store package has a successor to start: its folder is named
-        # <name>_<version>_<arch>__<publisher id>, and the package manager knows
-        # where the current version lives.
-        $leaf = Split-Path $ScriptDir -Leaf
-        if ($leaf -like "*__*") {
-            $name = ($leaf -split "_")[0]
-            $pkg = Get-AppxPackage -Name $name -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pkg) {
-                $exe = Join-Path $pkg.InstallLocation "Mirryl.exe"
-                try {
-                    Start-Process -FilePath $exe -ArgumentList "--watcher" -ErrorAction Stop
-                    Write-Log "Started the watcher of $($pkg.PackageFullName)."
-                } catch {
-                    Write-Log "Could not start the watcher of $($pkg.PackageFullName): $($_.Exception.Message)"
-                }
-            }
-        }
         exit 0
     }
     if (Test-ScriptReplaced) {
         Write-Log "watcher.ps1 changed on disk - reloading it in place."
         # Hand the mutex to the new code: it takes it again from this same
-        # thread. Released first, not kept, so the new code's own release (on
-        # the Store hand-over above) frees it for real instead of leaving one
+        # thread. Released first, not kept, so the new code's own release (when
+        # its folder is gone, above) frees it for real instead of leaving one
         # count held by this frame.
         $script:WatcherMutex.ReleaseMutex()
         $script:WatcherMutex.Dispose()

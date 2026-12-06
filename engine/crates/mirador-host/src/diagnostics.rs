@@ -134,7 +134,7 @@ impl SessionLog {
                 path.display()
             )
         })?;
-        let latest = directory.join("ULTIMO_LOG.txt");
+        let latest = directory.join("LATEST_LOG.txt");
         let _ = std::fs::write(&latest, path.to_string_lossy().as_bytes());
         Ok(Self {
             path,

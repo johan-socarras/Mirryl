@@ -116,82 +116,7 @@ if (!window.__AWADB_MAIN_LOADED__) {
       description: 'Makes the picture cover the whole tab or window, cutting the edges that do not fit, instead of showing the whole phone screen with black bars. Press it again to see all of it. The Fill button on a mirror tab does the same.',
       defaultBinding: 'Ctrl+F',
     },
-    {
-      id: 'game_mode',
-      name: 'Game mode',
-      description: 'While it is on, single keys act as shortcuts instead of being typed into the phone. This is what makes W A S D usable.',
-      defaultBinding: 'F12',
-    },
-    {
-      id: 'swipe_up',
-      name: 'Swipe up',
-      description: 'Scrolls up, the way the Up arrow or a scroll wheel would - so you see what is above.',
-      defaultBinding: 'W',
-    },
-    {
-      id: 'swipe_down',
-      name: 'Swipe down',
-      description: 'Scrolls down - so you see what is below.',
-      defaultBinding: 'S',
-    },
-    {
-      id: 'swipe_left',
-      name: 'Swipe left',
-      description: 'Moves left, the way the Left arrow would.',
-      defaultBinding: 'A',
-    },
-    {
-      id: 'swipe_right',
-      name: 'Swipe right',
-      description: 'Moves right, the way the Right arrow would.',
-      defaultBinding: 'D',
-    },
-    // The other way to move the screen from a key: HOLD it, and it drags
-    // continuously - like holding the left mouse button and moving - instead
-    // of one quick flick per press. A game map taller than one swipe can reach
-    // reads as jerky with W A S D as swipes, and smooth with them held to pan.
-    //
-    // Unbound by default (see the empty defaultBinding) because the obvious
-    // keys are W A S D, and Swipe up/etc already own those out of the box.
-    // Free them up here first - change Swipe up's key to something else - and
-    // THEN this box will accept W; the same key cannot run both at once.
-    {
-      id: 'drag_up',
-      name: 'Drag up (hold)',
-      description: 'While held, drags up continuously - like holding the left mouse button and moving, not a quick flick. Needs a different key than Swipe up.',
-      defaultBinding: '',
-    },
-    {
-      id: 'drag_down',
-      name: 'Drag down (hold)',
-      description: 'While held, drags down continuously. Needs a different key than Swipe down.',
-      defaultBinding: '',
-    },
-    {
-      id: 'drag_left',
-      name: 'Drag left (hold)',
-      description: 'While held, drags left continuously. Needs a different key than Swipe left.',
-      defaultBinding: '',
-    },
-    {
-      id: 'drag_right',
-      name: 'Drag right (hold)',
-      description: 'While held, drags right continuously. Needs a different key than Swipe right.',
-      defaultBinding: '',
-    },
   ];
-
-  // Game mode and its keys are switched off: testing found real bugs in them
-  // while playing a game, and shipping without them beats shipping them
-  // half-broken. The array above keeps every action defined; this just keeps them out of
-  // Settings so nothing shows an "F12" row that quietly does nothing. The
-  // matching gate is viewer-v070.html's GAME_MODE_ENABLED - undo both to
-  // bring the cluster back.
-  const GAME_MODE_ACTION_IDS = new Set([
-    'game_mode', 'swipe_up', 'swipe_down', 'swipe_left', 'swipe_right',
-    'drag_up', 'drag_down', 'drag_left', 'drag_right',
-  ]);
-  const VISIBLE_SHORTCUT_ACTIONS = SHORTCUT_ACTIONS.filter(action => !GAME_MODE_ACTION_IDS.has(action.id));
 
   let shortcutBindings = {};
   let capturingAction = null;
@@ -217,23 +142,19 @@ if (!window.__AWADB_MAIN_LOADED__) {
   }
 
   /**
-   * Whether this key would otherwise be typed into the phone, and so only
-   * works as a shortcut while game mode is on.
-   *
-   * Shift counts as bare: Shift+W is how a capital W is typed. Ctrl and Alt
-   * type nothing, so they are always safe.
+   * Whether this key is typed into the phone, so it can never be a shortcut
+   * in the mirror window. Shift counts as bare: Shift+W is how a capital W is
+   * typed. Ctrl and Alt type nothing, so they are always safe.
    *
    * THE MIRROR WINDOW MAKES THE SAME JUDGEMENT (viewer-v070.html,
-   * needsGameMode) to decide whether to act on a key. This one only decides
-   * what to warn about, so a difference here misleads rather than breaks -
-   * but keep them in step anyway.
+   * typesIntoPhone) and skips such a key. Keep them in step.
    */
-  function needsGameMode(event) {
+  function typesIntoPhone(event) {
     return !event.ctrlKey && !event.altKey && [...event.key].length === 1;
   }
 
   /** The same judgement as above, read back off a saved shortcut. */
-  function bindingNeedsGameMode(binding) {
+  function bindingTypesIntoPhone(binding) {
     const parts = binding.split('+');
     const key = parts[parts.length - 1];
     return !parts.includes('Ctrl') && !parts.includes('Alt') && [...key].length === 1;
@@ -248,7 +169,7 @@ if (!window.__AWADB_MAIN_LOADED__) {
   function renderShortcuts() {
     const list = document.getElementById('shortcutList');
     list.innerHTML = '';
-    VISIBLE_SHORTCUT_ACTIONS.forEach(action => {
+    SHORTCUT_ACTIONS.forEach(action => {
       const binding = shortcutBindings[action.id] || action.defaultBinding;
       const row = document.createElement('div');
       row.className = 'setting-row';
@@ -260,11 +181,10 @@ if (!window.__AWADB_MAIN_LOADED__) {
       name.textContent = action.name;
       const desc = document.createElement('div');
       desc.className = 'setting-desc';
-      // Said on the row itself, not only when the key is chosen: someone
-      // looking at "W" months later needs to know why it does nothing when
-      // they try it, without having to remember the message shown on saving.
-      desc.textContent = bindingNeedsGameMode(binding)
-        ? `${action.description} Works while game mode is on.`
+      // A single key saved by an older version: said on the row, because it
+      // does nothing in the mirror window (see typesIntoPhone).
+      desc.textContent = binding && bindingTypesIntoPhone(binding)
+        ? `${action.description} This key is typed into the phone, so it does nothing here: pick one with Ctrl or Alt.`
         : action.description;
       text.append(name, desc);
 
@@ -272,8 +192,6 @@ if (!window.__AWADB_MAIN_LOADED__) {
       actions.className = 'shortcut-actions';
       const box = document.createElement('button');
       box.className = 'secondary shortcut-box';
-      // The drag_* actions ship with no default, so an unrouted binding shows
-      // as blank without this - which reads as broken, not as "unset".
       box.textContent = capturingAction === action.id ? 'Press a key…' : (binding || 'Not set');
       if (capturingAction === action.id) box.classList.add('listening');
       box.addEventListener('click', () => {
@@ -335,6 +253,10 @@ if (!window.__AWADB_MAIN_LOADED__) {
     // The mirror window passes these to the phone's text fields (viewer-v070.html,
     // phoneCtrlKeys and the paste listener). A shortcut on one would win there
     // and take copy or paste away, so they cannot be picked.
+    if (typesIntoPhone(event)) {
+      showShortcutMessage(`${combination} would be typed into the phone. Use a combination with Ctrl or Alt, or a key like F3.`);
+      return;
+    }
     const reserved = RESERVED_SHORTCUTS[combination];
     if (reserved) {
       showShortcutMessage(`${combination} is already used by "${reserved}".`);
@@ -349,14 +271,9 @@ if (!window.__AWADB_MAIN_LOADED__) {
     }
 
     shortcutBindings[capturingAction] = combination;
-    const gated = needsGameMode(event);
     capturingAction = null;
     await saveShortcuts();
-    showShortcutMessage(gated
-      ? `Saved as ${combination}. A single key only acts while game mode is on `
-        + '- with it off, that key is typed into the phone as usual. '
-        + 'Mirrors you open from now on will use it.'
-      : `Saved as ${combination}. Mirrors you open from now on will use it.`);
+    showShortcutMessage(`Saved as ${combination}. Mirrors you open from now on will use it.`);
     renderShortcuts();
   });
 

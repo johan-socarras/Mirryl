@@ -285,10 +285,6 @@ struct ViewerContext {
     /// best available one. Without it the row flips to USB the moment a
     /// cable is plugged in, while this window is still on Wi-Fi.
     transport_file: Option<PathBuf>,
-    /// Where "don't show the game-mode hint again" is remembered. Handed over
-    /// by the app, exactly like transport_file above; this window WRITES to
-    /// it (see dismiss-game-hint below), which none of the app's own files do.
-    game_hint_file: Option<PathBuf>,
     /// When the shell-command wake was last spent, to keep it rare.
     last_shell_wake: Mutex<Option<Instant>>,
     token: String,
@@ -404,7 +400,6 @@ pub fn run(adb: &AdbClient, serial: &str) -> Result<(), String> {
         link: Mutex::new(LinkState::default()),
         usb_offer: Mutex::new(UsbOffer::default()),
         transport_file: std::env::var_os("MIRRYL_TRANSPORT_FILE").map(PathBuf::from),
-        game_hint_file: std::env::var_os("MIRRYL_GAME_HINT_FILE").map(PathBuf::from),
         last_shell_wake: Mutex::new(None),
         token,
         port,
@@ -833,10 +828,6 @@ fn handle_request(mut stream: TcpStream, context: Arc<ViewerContext>) -> Result<
             .replace("__DEVICE_HEIGHT__", &context.device_height.to_string())
             .replace("__KEYBINDINGS__", &keybindings_json())
             .replace(
-                "__GAME_HINT_DISMISSED__",
-                if game_hint_dismissed(&context) { "true" } else { "false" },
-            )
-            .replace(
                 "__FILL_MODE__",
                 if context.fill.load(Ordering::Relaxed) { "true" } else { "false" },
             );
@@ -885,10 +876,6 @@ fn handle_request(mut stream: TcpStream, context: Arc<ViewerContext>) -> Result<
             .unwrap_or_default();
         let body = save_diagnostic_report(&context, &reason);
         return respond(&mut stream, "200 OK", "application/json", body.as_bytes());
-    }
-    if method == "POST" && route == "dismiss-game-hint" {
-        dismiss_game_hint(&context);
-        return respond(&mut stream, "204 No Content", "text/plain", b"");
     }
     if method == "GET" && route == "stream" {
         return stream_video(stream, context);
@@ -3904,37 +3891,6 @@ fn html_escape(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
-// ---------- Game-mode hint ----------
-// Whether to show the strip explaining game mode at the bottom of the window.
-// "Close" (in the page) hides it for THIS session only, no file involved -
-// look for gameHintClosed in the viewer script. "Don't show again" is the one
-// that reaches here: it has to survive into windows this session has not
-// opened yet, which means a file, the same way every other cross-session
-// preference in this codebase works.
-
-/// Whether the marker file exists. Missing, unreadable, or no path handed
-/// over at all all read the same way: show the hint. Corrupt is not a state
-/// this file can be in - nothing is ever written to it but its own existence.
-fn game_hint_dismissed(context: &Arc<ViewerContext>) -> bool {
-    context
-        .game_hint_file
-        .as_ref()
-        .is_some_and(|path| path.exists())
-}
-
-/// Creates the marker file. Best-effort: a failed write here costs the user
-/// one more strip next time, not a broken window, so nothing here is allowed
-/// to turn into a request error.
-fn dismiss_game_hint(context: &Arc<ViewerContext>) {
-    let Some(path) = context.game_hint_file.as_ref() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(path, b"1");
-}
-
 // ---------- Keyboard shortcuts ----------
 // The user's shortcuts, saved by the APP (keybindings.json) and pointed at by
 // MIRRYL_KEYBINDINGS_FILE. Read once, when this window is served: changing a
@@ -3957,20 +3913,6 @@ const DEFAULT_KEYBINDINGS: &[(&str, &str)] = &[
     ("rotate_view", "Ctrl+R"),
     // Ctrl+F: free on the phone side (only A, C, V, X and Z go through).
     ("fill_screen", "Ctrl+F"),
-    ("game_mode", "F12"),
-    ("swipe_up", "W"),
-    ("swipe_down", "S"),
-    ("swipe_left", "A"),
-    ("swipe_right", "D"),
-    // Unbound by default, deliberately: their obvious keys are W/A/S/D, which
-    // the swipes above already claim, and one key cannot mean both at once.
-    // Whoever wants held-key panning instead of flicks re-points W/A/S/D at
-    // these from Settings - moving them off swipe_up/etc first, which is what
-    // frees the keys up to bind here without hitting the clash check.
-    ("drag_up", ""),
-    ("drag_down", ""),
-    ("drag_left", ""),
-    ("drag_right", ""),
 ];
 
 /// The shortcuts as a JSON object, ready to be pasted into the viewer's script.

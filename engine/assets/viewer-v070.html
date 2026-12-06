@@ -74,30 +74,9 @@ border:1px solid #3a4150;background:#232733;color:#e8eaef;font:inherit;white-spa
 #usbBar button.primary{background:#2f6df6;border-color:#2f6df6;color:#fff}
 #bottomBars{position:fixed;bottom:0;left:0;right:0;z-index:9;
 display:flex;flex-direction:column}
-#gameBar{display:none;
-gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;
-font:13px/1.35 "Segoe UI",system-ui,sans-serif}
-#gameBar.on{display:flex}
-#gameBarText{flex:1 1 170px;margin:0}
-#gameBar button{flex:0 1 auto;padding:6px 11px;border-radius:8px;
-cursor:pointer;font:inherit;white-space:nowrap}
-/* Blue, not amber: game mode is a mode the user chose, not a warning about the
-   phone. It still needs saying, because while it is on the keyboard stops
-   typing - and a keyboard that silently stops working is maddening. */
-#gameBar{background:rgba(14,29,48,.95);border-top:1px solid #2b5580;color:#cfe4f7}
-#gameBar button{border:1px solid #35618f;background:#132b45;color:#cfe4f7}
-#gameBar button:hover{background:#1b3a5c}
-/* Close / Don't show again: dismissing the hint, not leaving the mode - kept
-   visually quieter than "Turn off" so the one button that actually changes
-   behaviour stays the one your eye lands on first. */
-#gameBar button.ghost{border-color:transparent;background:transparent;opacity:.75}
-#gameBar button.ghost:hover{background:rgba(255,255,255,.08);opacity:1}
-/* The game-mode ON/OFF flash. Separate from #gameBar on purpose: the hint
-   strip above can be dismissed forever, but a press that changes what the
-   keyboard does needs SOME answer every single time, or there is no way to
-   tell a press that worked from one that missed. Fixed above the bottom
-   bars, not inside their flex column, so it never shifts them when it shows
-   up or fades out mid-strip. */
+/* A short flash for a key press that changes how the picture is shown
+   (Fill). Fixed above the bottom bars, not inside their flex column, so it
+   never shifts them when it shows up or fades out. */
 #modeToast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%) translateY(6px);
   padding:7px 14px;border-radius:16px;background:rgba(14,29,48,.95);
   border:1px solid #2b5580;color:#cfe4f7;font:13px/1.2 "Segoe UI",system-ui,sans-serif;
@@ -118,17 +97,7 @@ cursor:pointer;font:inherit;white-space:nowrap}
   <button id="inputBarHideBtn">Hide</button>
 </div>
 <div id="bottomBars">
-  <div id="gameBar">
-    <p id="gameBarText"><strong>Game mode.</strong> Single keys act as swipes and are not typed into the phone.</p>
-    <button id="gameBarOffBtn">Turn off</button>
-    <!-- Close: hides the strip for the rest of THIS game-mode session only -
-         toggle off and back on and it is back. Don't show again: the same,
-         but remembered on disk, so it stays gone in every window opened after
-         this one too. Neither turns game mode itself off - that is still the
-         first button, and closing the hint must not cost the feature. -->
-    <button class="ghost" id="gameBarCloseBtn">Close</button>
-    <button class="ghost" id="gameBarNeverBtn">Don't show again</button>
-  </div>
+
 </div>
 <div id="modeToast"></div>
 <div id="linkOverlay">
@@ -1079,17 +1048,10 @@ const BACK_KEY=4;
 // Middle-click (pressing the wheel down as a button, not spinning it) is HOME
 // - the same reasoning as right-click/BACK: the wheel button is otherwise
 // unused here, and landing on the home screen is exactly the kind of one-shot
-// press a spare button is for. Not gated behind game mode, same as BACK -
-// neither one is a key that would otherwise be typed into the phone.
+// press a spare button is for.
 const HOME_KEY=3;
 canvas.addEventListener("pointerdown",event=>{
   event.preventDefault();
-  // A real click always wins over a keyboard drag: it is the more direct,
-  // more intentional input, and the touch protocol below is single-finger -
-  // it cannot have both open at once. Ended cleanly (a real pointer-up at its
-  // last position) rather than just dropped, so the phone never sees a touch
-  // that started and never finished.
-  if(keyDragActive)endKeyDrag();
   // Before the button check, so a right-click or middle-click still wakes a
   // black screen. Throttled so a burst of taps or a scroll does not send one
   // per press.
@@ -1155,7 +1117,7 @@ function sendPanel(action){
 function togglePanel(){sendPanel(2)}
 
 // ---------- The panel-off flash ----------
-// The same short flash game mode uses, not a standing warning strip: one
+// The same short flash Fill uses, not a standing warning strip: one
 // clear answer to "did that just work", gone before it gets in the way, no
 // button to dismiss because there is nothing left standing to dismiss.
 let panelKnownOff=false,panelPolling=false;
@@ -1196,145 +1158,6 @@ function startPanelPolling(){
   })();
 }
 
-// ---------- Swipes from the keyboard ----------
-// A swipe is not a new kind of message: it is the SAME down / move / up the
-// mouse already sends, just generated from a key. Nothing was needed on the
-// phone for this.
-//
-// The steps and the delays between them are the point. Android decides whether
-// a gesture is a drag or a flick from where the finger was and WHEN, so a
-// down and an up with nothing in between - or all of it in the same
-// millisecond - reads as a tap in two places, not as a swipe.
-const SWIPE_STEPS=8,SWIPE_STEP_MS=16,SWIPE_LENGTH=0.34;
-let swipeBusy=false;
-async function runSwipe(directionX,directionY){
-  // Dropped rather than queued while one is already running: holding a key
-  // repeats it ~30 times a second, and a queue would still be working through
-  // the backlog seconds after the key came up. Dropping gives one swipe after
-  // another for as long as the key is held, which is what a finger does.
-  //
-  // And never while a real drag is in progress, a keyboard one, or an
-  // ACTUAL pinch (see runPinch below) - the touch protocol is one gesture
-  // at a time, whichever kind gets there first.
-  if(swipeBusy||pointerActive||keyDragActive||pinchBusy)return;
-  swipeBusy=true;
-  try{
-    const fromX=.5-directionX*SWIPE_LENGTH/2,fromY=.5-directionY*SWIPE_LENGTH/2;
-    const toX=.5+directionX*SWIPE_LENGTH/2,toY=.5+directionY*SWIPE_LENGTH/2;
-    sendPointer(0,{x:fromX,y:fromY});
-    for(let step=1;step<=SWIPE_STEPS;step++){
-      await sleep(SWIPE_STEP_MS);
-      sendPointer(2,{x:fromX+(toX-fromX)*step/SWIPE_STEPS,
-                     y:fromY+(toY-fromY)*step/SWIPE_STEPS});
-    }
-    sendPointer(1,{x:toX,y:toY});
-  }finally{swipeBusy=false}
-}
-// Named after the RESULT on screen, which is the OPPOSITE of which way the
-// finger drags. Dragging a finger up pushes the page up under it, which
-// reveals what is BELOW - the view scrolls down. To make the view go up, the
-// way an Up arrow or a scroll wheel does - show what is ABOVE - the finger has
-// to drag down instead.
-//
-// Shipped the other way round first (named after the finger, not the result):
-// swipeUp() dragged the finger up, which is exactly what made pressing W to
-// "go up" send the list down instead. Caught in testing by feel, not by reading
-// the code. Named after the effect this time, because that is the mental model
-// W/A/S/D and arrow keys carry - not "which way should the glass move".
-function swipeUp(){runSwipe(0,1)}
-function swipeDown(){runSwipe(0,-1)}
-function swipeLeft(){runSwipe(1,0)}
-function swipeRight(){runSwipe(-1,0)}
-
-// ---------- Continuous drag from the keyboard ----------
-// The swipe above is a fixed, short flick - right for a settings list or a
-// home-screen page, wrong for a game camera that has to keep panning for as
-// long as a key stays down (asked for after Fallout Shelter's vault turned
-// out taller than one swipe's reach). This is the other primitive: ONE touch
-// that goes down when the key does, keeps moving for as long as it is held,
-// and lifts when the key comes up - what holding the left mouse button and
-// dragging already does on this same canvas, just driven by a key.
-//
-// A SEPARATE action from swipe_up/etc on purpose (drag_up/etc): holding a key
-// can only mean one of the two at a time, so it needs its own key. Binding
-// the same key to both is rejected in Settings (see the clash check in
-// main.js) before either side of this file ever has to arbitrate it.
-const DRAG_TICK_MS=16;
-// Fraction of the canvas covered per second of holding the key. Tuned by
-// feel - the swipe above has a real constraint on its timing (Android reading
-// a flick vs a drag from how fast the points move); a held drag has none, it
-// only has to feel right.
-const DRAG_SPEED=0.6;
-// The point never reaches the literal edge. Android's own edge gestures - pull
-// down for notifications, swipe in from the side for Back - live there, and a
-// drag that wandered into them would trigger those instead of panning the game.
-const DRAG_MARGIN=0.08;
-// Same sign convention as the swipes above, and the same reason: what the KEY
-// should feel like is the opposite of which way the finger has to move.
-const dragDirections={
-  drag_up:{x:0,y:1},drag_down:{x:0,y:-1},
-  drag_left:{x:1,y:0},drag_right:{x:-1,y:0},
-};
-const heldDragKeys=new Set();
-// Which action a PHYSICAL key started, keyed by event.code rather than by
-// re-deriving the combo string on release. Those are not the same thing:
-// describeKey(event) reads the CURRENT modifier state, and releasing W while
-// Shift happens to still be held describes that release as "Shift+W" - which
-// does not match a binding of plain "W", and the drag would never be told to
-// stop. The physical key does not change identity just because a different
-// key was pressed or released alongside it; this does not either.
-const heldDragKeyCodes=new Map();
-let dragPoint=null,dragTimer=null,keyDragActive=false;
-function endKeyDrag(){
-  if(dragPoint)sendPointer(1,dragPoint);
-  clearInterval(dragTimer);
-  dragTimer=null;dragPoint=null;keyDragActive=false;
-  heldDragKeys.clear();heldDragKeyCodes.clear();
-}
-function dragTick(){
-  if(stopping||heldDragKeys.size===0){endKeyDrag();return}
-  let dx=0,dy=0;
-  for(const action of heldDragKeys){const d=dragDirections[action];dx+=d.x;dy+=d.y}
-  const length=Math.hypot(dx,dy);
-  if(length===0)return; // opposite keys held together cancel out; stay put
-  const step=DRAG_SPEED*(DRAG_TICK_MS/1000);
-  let x=dragPoint.x+dx/length*step,y=dragPoint.y+dy/length*step;
-  if(x<DRAG_MARGIN||x>1-DRAG_MARGIN||y<DRAG_MARGIN||y>1-DRAG_MARGIN){
-    // Out of room in this direction: lift and put the finger straight back
-    // down on the opposite side of the same travel band, so a key held past
-    // one screen's worth of motion keeps panning instead of stalling at the
-    // edge. A real finger would have to do this too - lift and reposition -
-    // just slower; the point of this feature is to not make the user do it.
-    sendPointer(1,dragPoint);
-    x=.5-dx/length*(.5-DRAG_MARGIN);y=.5-dy/length*(.5-DRAG_MARGIN);
-    dragPoint={x,y};
-    sendPointer(0,dragPoint);
-    return;
-  }
-  dragPoint={x,y};
-  sendPointer(2,dragPoint);
-}
-function startDragKey(action){
-  if(heldDragKeys.has(action))return;
-  heldDragKeys.add(action);
-  if(dragTimer)return; // already running - this key joins the direction already moving
-  // Same mutual exclusion runSwipe uses, checked here too: refusing to START
-  // is not enough on its own, since a swipe or a real drag can begin AFTER
-  // this key went down but before the timer below would have fired.
-  if(swipeBusy||pointerActive||pinchBusy){heldDragKeys.delete(action);return}
-  keyDragActive=true;
-  dragPoint={x:.5,y:.5};
-  sendPointer(0,dragPoint);
-  dragTimer=setInterval(dragTick,DRAG_TICK_MS);
-}
-function stopDragKey(action){
-  heldDragKeys.delete(action);
-}
-// Losing focus - alt-tab, clicking another window - is the one way a keyup
-// can go missing. Left held "down" here, the phone would keep panning with no
-// key actually pressed and no way to stop it short of unplugging.
-window.addEventListener("blur",()=>{if(keyDragActive)endKeyDrag()});
-
 // ---------- The wheel: scroll, and Ctrl+wheel pinch-to-zoom ----------
 // Same split as right-click=Back above: the wheel alone scrolls - a REAL
 // Android scroll event (KIND_SCROLL), more reliable for a long list or a
@@ -1348,26 +1171,25 @@ window.addEventListener("blur",()=>{if(keyDragActive)endKeyDrag()});
 // spreads two injected fingers apart while Ctrl+wheel-down brings them
 // together. The fingers also have to move far enough, and over enough time:
 // a pinch too small or too fast reads as noise to a real gesture recognizer
-// (Leaflet's map zoom ignores it), same as a swipe with no time between its
-// points reads as a tap instead of a drag (see SWIPE_STEPS above) - so the
+// (Leaflet's map zoom ignores it) - so the
 // numbers below were measured too.
 const PINCH_STEPS=14,PINCH_STEP_MS=18,PINCH_NEAR_RADIUS=0.06,PINCH_FAR_RADIUS=0.16;
 let pinchBusy=false;
-// Kept inside DRAG_MARGIN of every edge for the same reason the held drag
-// above is: Android's own edge gestures - pull down for notifications,
-// swipe in from the side for Back - live in that band, and a finger of the
+// Kept inside PINCH_MARGIN of every edge: Android's own edge gestures - pull
+// down for notifications, swipe in from the side for Back - live in that
+// band, and a finger of the
 // pinch that wandered into it would trigger those instead of zooming.
-function clampPinch(value){return Math.max(DRAG_MARGIN,Math.min(1-DRAG_MARGIN,value))}
+const PINCH_MARGIN=0.08;
+function clampPinch(value){return Math.max(PINCH_MARGIN,Math.min(1-PINCH_MARGIN,value))}
 async function runPinch(center,zoomIn){
-  // One touch gesture at a time, whichever kind gets there first - same
-  // guard runSwipe and startDragKey use, checked here too.
-  if(swipeBusy||pointerActive||keyDragActive||pinchBusy)return;
+  // One touch gesture at a time, whichever kind gets there first.
+  if(pointerActive||pinchBusy)return;
   pinchBusy=true;
   try{
     // A fixed diagonal axis for where the two fingers sit. Which way they
     // are apart does not change what a pinch MEANS - only the distance
-    // between them does - so unlike the swipe directions above, there is no
-    // "effect" here that a wrong axis could get backwards.
+    // between them does - so there is no "effect" here that a wrong axis
+    // could get backwards.
     const ux=0.70710678,uy=0.70710678;
     const fingersAt=radius=>[
       {x:clampPinch(center.x+ux*radius),y:clampPinch(center.y+uy*radius)},
@@ -1405,37 +1227,7 @@ canvas.addEventListener("wheel",event=>{
   sendScroll(point(event),notches);
 },{passive:false});
 
-// ---------- Game mode ----------
-// Exists because of a collision that cannot be designed away: in this window
-// every printable key is TYPED INTO THE PHONE. Binding W to a swipe would take
-// the letter w away from everyone, everywhere, with no clue as to why.
-//
-// So single keys only act while this is on, and while it is on nothing is
-// typed at all. Half-and-half would be worse than either: "W moved the screen
-// but E typed an e" is not something anyone can predict.
-// Disabled for the v1 release - testing hit real bugs in it while playing a
-// game, and shipping without it beats shipping it half-broken. Nothing below
-// this line was touched: flip this
-// back to true (and undo the matching filter in the app's main.js,
-// GAME_MODE_ACTION_IDS) to bring the whole cluster back in one step.
-const GAME_MODE_ENABLED=false;
-const gameBar=document.querySelector("#gameBar");
-let gameMode=false;
-// The hint has two separate ways to go away, because they mean different
-// things. "Close" is per VISIT to game mode - turn it off and on again and it
-// is back, same as dismissing any other reminder. "Don't show again" is
-// permanent and reaches disk (dismiss-game-hint), which __GAME_HINT_DISMISSED__
-// below is this window's own copy of on the way back in.
-let gameHintClosed=false;
-const gameHintDismissed=__GAME_HINT_DISMISSED__;
-function paintGameBar(){
-  gameBar.classList.toggle("on",gameMode&&!gameHintClosed&&!gameHintDismissed);
-}
-// A short flash that says which way the press just went, EVERY time -
-// unlike the hint strip above, this has no "don't show again". It exists
-// because "Don't show again" leaves a press with no visible answer at all:
-// nothing on screen changes when game mode flips, so there was no way left
-// to tell a press that worked from one the window never saw.
+// A short flash that says what a key press just did (Fill on / off).
 const modeToast=document.querySelector("#modeToast");
 let modeToastTimer=null;
 function flashModeToast(text){
@@ -1444,38 +1236,15 @@ function flashModeToast(text){
   clearTimeout(modeToastTimer);
   modeToastTimer=setTimeout(()=>modeToast.classList.remove("show"),1800);
 }
-function setGameMode(on){
-  if(!GAME_MODE_ENABLED)return;
-  gameMode=on;
-  // Entering fresh: the hint gets to say its piece again, the same as the
-  // first time. Only a session already past the panel-off warning skips
-  // straight to nothing shown.
-  if(on)gameHintClosed=false;
-  paintGameBar();
-  flashModeToast(on?"Game mode: ON":"Game mode: OFF");
-}
-function toggleGameMode(){setGameMode(!gameMode)}
-document.querySelector("#gameBarOffBtn").addEventListener("click",()=>setGameMode(false));
-document.querySelector("#gameBarCloseBtn").addEventListener("click",()=>{
-  gameHintClosed=true;
-  paintGameBar();
-});
-document.querySelector("#gameBarNeverBtn").addEventListener("click",()=>{
-  gameHintClosed=true;
-  paintGameBar();
-  fetch(`/${token}/dismiss-game-hint`,{method:"POST"}).catch(()=>{});
-});
 /**
- * Whether this press is a key that would otherwise be typed into the phone.
+ * Whether this press is a key that is typed into the phone. Such a key is
+ * never a shortcut here: Shift counts as bare (Shift+W is a capital W), and
+ * Ctrl and Alt type nothing.
  *
- * Shift counts as bare: Shift+W is how a capital W is typed, so treating it as
- * a safe combination would take capitals away instead of lower case. Ctrl and
- * Alt do not type anything, so they are always safe.
- *
- * THE SETTINGS SCREEN MAKES THE SAME JUDGEMENT (app main.js, needsGameMode) to
- * decide what to warn about. Keep them in step.
+ * THE SETTINGS SCREEN MAKES THE SAME JUDGEMENT (app main.js, typesIntoPhone)
+ * and refuses these keys. Keep them in step.
  */
-function needsGameMode(event){
+function typesIntoPhone(event){
   return !event.ctrlKey&&!event.altKey&&[...event.key].length===1;
 }
 
@@ -1486,7 +1255,7 @@ function needsGameMode(event){
 const keyBindings=__KEYBINDINGS__;
 // The other two of Android's three nav buttons - BACK already has its own
 // fixed gesture (right-click, above) and does not need a keybinding slot.
-// Unbound by default, same as the drag_* actions: middle-click already covers
+// Unbound by default: middle-click already covers
 // Home (see HOME_KEY above), and neither one has an obvious key of its own to
 // claim without asking first.
 const RECENTS_KEY=187;
@@ -1528,15 +1297,8 @@ function toggleFill(){
 window.addEventListener("message",event=>{
   if(event.source===window.parent&&event.data&&event.data.mirryl==="toggle-fill")toggleFill();
 });
-const keyActions={panel_power:togglePanel,game_mode:toggleGameMode,
-  swipe_up:swipeUp,swipe_down:swipeDown,swipe_left:swipeLeft,swipe_right:swipeRight,
+const keyActions={panel_power:togglePanel,
   home:goHome,recent_apps:openRecents,rotate_view:rotateView,fill_screen:toggleFill};
-// Name the key that gets out, whatever it has been remapped to. A mode that
-// stops the keyboard typing has to say how to leave it, and saying "F12" when
-// the user changed it to something else would be worse than saying nothing.
-if(keyBindings.game_mode){
-  document.querySelector("#gameBarOffBtn").textContent="Turn off ("+keyBindings.game_mode+")";
-}
 /**
  * Writes a key press the way shortcuts are stored: "Ctrl+Shift+O", "Alt+F5",
  * "F9". Modifiers always in this order.
@@ -1564,23 +1326,13 @@ window.addEventListener("keydown",event=>{
   // auto-lock. One put in a pocket in that state registers taps on its own.
   const pressed=describeKey(event);
   if(pressed){
-    const gated=needsGameMode(event);
+    // A key that types into the phone is never a shortcut (see typesIntoPhone):
+    // it carries on down this handler and is typed as always.
+    const types=typesIntoPhone(event);
     for(const action in keyBindings){
-      if(keyBindings[action]!==pressed)continue;
-      const isDrag=!!dragDirections[action];
-      if(!isDrag&&!keyActions[action])continue;
-      // A single key is a shortcut only while game mode is on. Skipped rather
-      // than swallowed, so with game mode off the key carries on down this
-      // handler and gets typed exactly as it always did.
-      if(gated&&!gameMode)continue;
+      if(keyBindings[action]!==pressed||!keyActions[action]||types)continue;
       event.preventDefault();
-      // A drag STARTS here and is stopped by the matching keyup below, not
-      // fired once like everything else in keyActions - it has to keep going
-      // for as long as the key stays down, not just for this one event.
-      if(isDrag){
-        heldDragKeyCodes.set(event.code,action);
-        startDragKey(action);
-      }else keyActions[action]();
+      keyActions[action]();
       return;
     }
   }
@@ -1603,25 +1355,8 @@ window.addEventListener("keydown",event=>{
   // ("Shift", "F5", ...) are longer, which separates the two cleanly.
   if([...event.key].length===1){
     event.preventDefault();
-    // Swallowed in game mode, bound to something or not. Typing SOME letters
-    // into a game while others move the screen is the confusing half-state
-    // this mode exists to avoid; the strip along the bottom is what stops the
-    // dead keyboard being a mystery.
-    if(!gameMode)sendText(event.key);
+    sendText(event.key);
   }
-});
-// The other half of a held drag: nothing above stops it on its own, since
-// keydown alone has no "the key came back up" moment.
-//
-// Looked up by event.code (which action THIS PHYSICAL KEY started), not by
-// re-deriving the combo string the way keydown does - see heldDragKeyCodes
-// above for why: modifier state can drift between a key going down and that
-// same key coming back up, and the drag has to stop on the latter regardless.
-window.addEventListener("keyup",event=>{
-  const action=heldDragKeyCodes.get(event.code);
-  if(!action)return;
-  heldDragKeyCodes.delete(event.code);
-  stopDragKey(action);
 });
 // Ctrl+V pastes the PC's clipboard into the phone: the text is put on the
 // phone's clipboard and pasted there, so it arrives in one piece (emoji too,

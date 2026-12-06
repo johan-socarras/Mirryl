@@ -16,7 +16,6 @@
 //! Installing is only done by the Windows installer's copy, installed for
 //! the current user. The Linux package is installed with apt, which needs an
 //! administrator: there the window shows the command and the release page.
-//! The Microsoft Store updates its own package.
 
 mod common;
 mod signing;
@@ -118,9 +117,6 @@ pub fn on_start() {
 fn can_install() -> bool {
     #[cfg(windows)]
     {
-        if crate::is_store_package() {
-            return false;
-        }
         let lower = |p: PathBuf| p.to_string_lossy().to_lowercase();
         match (std::env::current_exe(), crate::local_data_dir()) {
             (Ok(exe), Some(dir)) => lower(exe).starts_with(&lower(dir)),

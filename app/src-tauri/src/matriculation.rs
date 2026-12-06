@@ -229,7 +229,9 @@ fn read_identity(path: &Path) -> Result<Option<LoadedIdentity>, String> {
         let der = b64.decode(der_b64).map_err(|e| {
             format!("pc_identity.json exists but its key is not valid base64 ({e}); refusing to replace it")
         })?;
-        (der, true)
+        // On Windows this is the 1.0.0 clear-text form, to be rewritten under
+        // DPAPI. Elsewhere it is the current form (see write_identity).
+        (der, cfg!(windows))
     } else {
         return Err(
             "pc_identity.json exists but holds no key at all; refusing to replace it".to_string(),
@@ -256,16 +258,30 @@ fn read_identity(path: &Path) -> Result<Option<LoadedIdentity>, String> {
 /// Temp file + rename rather than a plain fs::write, the way write_devices()
 /// does: fs::write truncates first, so a power cut mid-write would leave a
 /// zero-length pc_identity.json.
+///
+/// Linux has no DPAPI. There the key goes in `private_key_b64`, in a file only
+/// this user can read (0600, set on the temp file before the rename), the way
+/// ~/.ssh keeps its keys. Before this, write_identity failed on Linux every
+/// time, so no identity was ever created there and every matriculation was
+/// skipped with a line in activity.log (2026-12-05).
 fn write_identity(path: &Path, der: &[u8]) -> Result<(), String> {
-    let blob = protect_der(der)?;
-    let identity = PcIdentity {
-        v: Some(PC_IDENTITY_FORMAT_VERSION),
-        private_key_b64: None,
-        private_key_dpapi_b64: Some(base64::engine::general_purpose::STANDARD.encode(blob)),
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let identity = if cfg!(windows) {
+        PcIdentity {
+            v: Some(PC_IDENTITY_FORMAT_VERSION),
+            private_key_b64: None,
+            private_key_dpapi_b64: Some(b64.encode(protect_der(der)?)),
+        }
+    } else {
+        PcIdentity {
+            v: Some(PC_IDENTITY_FORMAT_VERSION),
+            private_key_b64: Some(b64.encode(der)),
+            private_key_dpapi_b64: None,
+        }
     };
     let json = serde_json::to_string(&identity).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    write_new_private(&tmp, json.as_bytes()).map_err(|e| e.to_string())?;
     if let Err(e) = restrict_to_owner(&tmp) {
         // Never leave a half-done temp file behind to be confused with a real
         // one; the existing pc_identity.json (if any) is untouched.
@@ -504,7 +520,29 @@ fn unprotect_der(_blob: &[u8]) -> Result<Vec<u8>, String> {
     Err("DPAPI is only available on Windows".to_string())
 }
 
-#[cfg(not(windows))]
+/// Writes `data` to `path`, replacing it. On Unix the file is created 0600
+/// from the start, so the clear key there is never readable by others, not
+/// even between the write and restrict_to_owner.
+fn write_new_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(data)
+}
+
+#[cfg(unix)]
+fn restrict_to_owner(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+        .map_err(|e| format!("could not make {} private to this user: {e}", path.display()))
+}
+
+#[cfg(not(any(windows, unix)))]
 fn restrict_to_owner(_path: &Path) -> Result<(), String> {
     Ok(())
 }
@@ -649,6 +687,30 @@ mod tests {
 
     /// A scratch pc_identity.json under %TEMP%, removed on drop. Each test
     /// names its own so they can run in parallel.
+    /// Linux: the identity is created (it never was before 2026-12-05), the
+    /// file is 0600 and v2 with the key in private_key_b64, and the next load
+    /// reads the same key back without calling it legacy.
+    #[cfg(unix)]
+    #[test]
+    fn unix_identity_is_created_private_and_reused() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir()
+            .join(format!("mirryl-test-pc_identity-{}-unix.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let (first, warning) = load_or_create_identity(&path).expect("create");
+        assert!(warning.is_none());
+        let mode = std::fs::metadata(&path).expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let on_disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(on_disk["v"], 2);
+        assert!(on_disk["private_key_b64"].is_string());
+        let loaded = read_identity(&path).expect("read").expect("present");
+        assert!(!loaded.legacy);
+        assert_eq!(loaded.key.to_bytes(), first.to_bytes());
+        let _ = std::fs::remove_file(&path);
+    }
+
     #[cfg(windows)]
     struct ScratchIdentity(PathBuf);
 
