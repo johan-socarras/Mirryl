@@ -27,15 +27,17 @@ code or six-digit code), and USB works too. From the PC you can also manage
 the apps of each phone: open, install, block, protect with a PIN, uninstall,
 and do the same on several phones at once.
 
-Mirryl is free. It has no account, no activation and no telemetry: it does
-not connect to the internet.
+Mirryl is free. It has no account, no activation and no telemetry. The only
+thing it asks the internet is whether GitHub has a newer version, and that can
+be turned off.
 
 ## Contents
 
 [Install](#install) · [Features](#features) · [Requirements](#requirements) ·
 [Install from the release](#install-from-the-release) ·
 [How it works](#how-it-works) · [Building from source](#building-from-source) ·
-[Privacy](#privacy) · [Contributors](#contributors) · [License](#license)
+[Privacy](#privacy) · [Contributors](#contributors) · [License](#license) ·
+[Changelog](CHANGELOG.md)
 
 ## Install
 
@@ -154,8 +156,11 @@ See [`docs/BUILD.md`](docs/BUILD.md).
 
 ## Privacy
 
-Mirryl collects nothing and sends nothing anywhere. What it keeps on your PC
-and on your phone is described in
+Mirryl collects nothing and sends nothing anywhere. Its one connection to the
+internet asks GitHub's list of Mirryl releases whether there is a newer
+version, when it opens and once a day; it carries nothing about you or your
+phones, and Settings › Updates turns it off. What it keeps on your PC and on
+your phone is described in
 [`PRIVACY.txt`](app/src-tauri/PRIVACY.txt) (Windows) and
 [`PRIVACY-linux.txt`](app/src-tauri/PRIVACY-linux.txt) (Linux).
 

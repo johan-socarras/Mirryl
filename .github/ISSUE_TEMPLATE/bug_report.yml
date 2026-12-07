@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in Mirryl does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. The phone, the system and the diagnostic report below are what make a problem reproducible.
+
+  - type: input
+    id: version
+    attributes:
+      label: Mirryl version
+      description: Shown at the bottom of the Mirryl window, or the release you downloaded.
+      placeholder: 1.0.15
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: System on the PC
+      options:
+        - Windows 10
+        - Windows 11
+        - Linux (Debian, Ubuntu or a derivative)
+        - Something else (say which below)
+    validations:
+      required: true
+
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Make, model and Android version.
+      placeholder: Samsung Galaxy S24, Android 16
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - Wi-Fi
+        - USB
+        - Both
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what you expected
+      description: The steps that lead to it, if you know them.
+    validations:
+      required: true
+
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report
+      description: |
+        If a mirror could not start, its window offers **Copy report**: paste it here. The serial number, IP addresses, the phone's name and the session key are already removed.
+      render: text
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Activity log
+      description: |
+        The last lines of `activity.log` in `%LOCALAPPDATA%\Mirryl` (Windows) or `~/.local/share/Mirryl` (Linux). It names your phones and their addresses on your network: remove anything you would rather not post.
+      render: text
