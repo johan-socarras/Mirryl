@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mirryl: mirror and control your Android phone from your PC, over USB or Wi-Fi (Windows and Linux)</title>
+  <meta name="description" content="Free app that shows your Android phone's screen on your PC, plays its sound and lets you use it with the mouse and keyboard, over USB or Wi-Fi. Several phones in tabs. Windows and Linux.">
+  <meta name="google-site-verification" content="80ctQOCrMPwot6DcE3t513gxTXV8TCw8gNPJPXax6BY">
+  <link rel="canonical" href="https://johan-socarras.github.io/Mirryl/">
+  <link rel="alternate" hreflang="en" href="https://johan-socarras.github.io/Mirryl/">
+  <link rel="alternate" hreflang="es" href="https://johan-socarras.github.io/Mirryl/es/">
+  <link rel="alternate" hreflang="x-default" href="https://johan-socarras.github.io/Mirryl/">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta name="theme-color" content="#0a6cc0">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mirryl">
+  <meta property="og:title" content="Mirryl: mirror and control your Android phone from your PC">
+  <meta property="og:description" content="A free app for Windows and Linux that puts your Android phone on your PC screen, with its sound, mouse and keyboard, over USB or Wi-Fi. Each phone opens in its own tab.">
+  <meta property="og:url" content="https://johan-socarras.github.io/Mirryl/">
+  <meta property="og:image" content="https://johan-socarras.github.io/Mirryl/mirryl-tabs.png">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1200">
+  <meta property="og:image:alt" content="The Mirryl window: three phones listed on the left and, on the right, the open tab of one of them">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="es_ES">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="style.css">
+  <script src="copy.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Mirryl",
+    "description": "Mirror and control your Android phone from your PC, over USB or Wi-Fi. For Windows and Linux.",
+    "url": "https://johan-socarras.github.io/Mirryl/",
+    "image": "https://johan-socarras.github.io/Mirryl/mirryl-tabs.png",
+    "screenshot": ["https://johan-socarras.github.io/Mirryl/mirryl-tabs.png", "https://johan-socarras.github.io/Mirryl/mirryl-apps.png"],
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Windows 10, Windows 11, Linux (Debian, Ubuntu)",
+    "downloadUrl": "https://github.com/johan-socarras/Mirryl/releases/latest",
+    "license": "https://polyformproject.org/licenses/shield/1.0.0",
+    "isAccessibleForFree": true,
+    "inLanguage": ["en", "es"],
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Johan Socarras", "url": "https://github.com/johan-socarras" }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="icon.png" width="32" height="32" alt=""> Mirryl</a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#download">Download</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="https://github.com/johan-socarras/Mirryl">GitHub</a></li>
+          <li><a class="lang" href="es/" hreflang="es" lang="es">Español</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap">
+        <h1>Your Android phone on your PC</h1>
+        <p class="lead">Mirryl is a free app for Windows and Linux. It shows your phone's screen on your PC, plays its sound, and lets you use it with the mouse and keyboard, over USB or Wi-Fi. Each phone opens in a tab, and from the PC you can also manage the apps of each phone.</p>
+        <div class="cta">
+          <a class="btn" href="#download">Download Mirryl</a>
+          <a class="btn ghost" href="https://github.com/johan-socarras/Mirryl">Source code on GitHub</a>
+        </div>
+        <p class="small">Free, with no account, no activation and no telemetry.</p>
+        <figure>
+          <img src="mirryl-tabs.png" width="1920" height="1200" fetchpriority="high"
+               alt="The Mirryl window: three phones listed on the left and, on the right, the open tab of one of them showing the phone's Display settings">
+          <figcaption>The phone names and addresses in the picture are examples.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">How it works</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>Pair without a cable</h3>
+            <p>Mirryl uses Android's own Wireless debugging: scan a QR code or type a six-digit code. USB works too.</p>
+          </div>
+          <div class="card">
+            <h3>The companion app comes with it</h3>
+            <p>During setup, Mirryl installs its companion app on the phone with one button. It keeps Wireless debugging on, so the PC can reconnect.</p>
+          </div>
+          <div class="card">
+            <h3>Everything stays at home</h3>
+            <p>The PC and the phone talk over adb, by cable or on your own network. Nothing leaves your PC and your local network.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">Features</h2>
+        <ul class="features">
+          <li>Video and audio of the phone, mouse and keyboard, and Android's Back, Home and Recents.</li>
+          <li>Tabs: the phones on the left, one tab per open mirror. A tab can move to its own window and back without dropping the connection.</li>
+          <li><strong>Fill</strong> (Ctrl+F) crops the picture to use the whole tab, for landscape video.</li>
+          <li>Clipboard both ways, and <strong>Send file</strong> to the phone's Download folder.</li>
+          <li>Several phones at once.</li>
+          <li>On Windows, a background task reconnects known phones after a reboot or a Wi-Fi drop.</li>
+          <li>An Apps screen for each phone: open, block, turn off, uninstall or save the APK of any app, install <code>.apk</code> files by dropping them, or open an app's page in the Play Store.</li>
+          <li>A PIN for chosen apps: a protected app asks for it before it opens on the phone.</li>
+          <li>Profiles and bulk actions: apply the same blocked and PIN-protected apps to several phones, install an APK on all of them, or export their app lists to a CSV file.</li>
+        </ul>
+        <figure class="shot">
+          <img src="mirryl-apps.png" width="1600" height="1000" loading="lazy"
+               alt="The Apps screen of a phone in Mirryl: a column with the phone's screens and actions, and a grid of its apps, some marked Blocked, Off or PIN">
+          <figcaption>The phones in the picture are examples.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <h2 id="download-title">Download</h2>
+        <p class="intro">You need Windows 10 or 11 (64-bit) or Linux on x86-64 with <code>.deb</code> packages, and an Android phone with Android 11 or newer and Developer options enabled. For Wi-Fi, the PC and the phone must be on the same network. Each command downloads the <a href="https://github.com/johan-socarras/Mirryl/releases/latest">latest release</a>, checks it against the SHA-256 GitHub publishes for it, and installs it. Running it again updates Mirryl. You can <a href="https://github.com/johan-socarras/Mirryl/blob/main/install.ps1">read install.ps1</a> and <a href="https://github.com/johan-socarras/Mirryl/blob/main/install.sh">install.sh</a> first.</p>
+
+        <div class="os">
+          <h3>Windows 10 or 11, in PowerShell</h3>
+          <div class="code">
+            <pre><code id="cmd-win">irm https://raw.githubusercontent.com/johan-socarras/Mirryl/main/install.ps1 | iex</code></pre>
+            <span class="copy">
+              <button type="button" class="copy-button" command="--copy" commandfor="cmd-win" aria-label="Copy the Windows command" hidden>
+                <svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+              </button>
+              <span class="tip" role="status"></span>
+            </span>
+          </div>
+          <p class="small">It installs for the current user, without administrator rights; Windows asks once for permission to add the firewall rules and the reconnect task. The installer is not code-signed, so Windows may show "Windows protected your PC": choose <strong>More info → Run anyway</strong>.</p>
+        </div>
+
+        <div class="os">
+          <h3>Linux (Debian, Ubuntu and their derivatives), in a terminal</h3>
+          <div class="code">
+            <pre><code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/johan-socarras/Mirryl/main/install.sh | bash</code></pre>
+            <span class="copy">
+              <button type="button" class="copy-button" command="--copy" commandfor="cmd-linux" aria-label="Copy the Linux command" hidden>
+                <svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+              </button>
+              <span class="tip" role="status"></span>
+            </span>
+          </div>
+          <p class="small">It installs the package with apt, which also brings in what it needs (adb, zenity, GStreamer and WebKitGTK), and asks for your password through sudo. The Linux version is tested on Ubuntu 26.04.</p>
+        </div>
+
+        <p>Then open Mirryl and follow the setup: it pairs the phone and offers to install the companion app on it. To install by hand, the <a href="https://github.com/johan-socarras/Mirryl#install-from-the-release">README</a> has the steps, and the packages are on the <a href="https://github.com/johan-socarras/Mirryl/releases/latest">releases page</a>.</p>
+      </div>
+    </section>
+
+    <section id="privacy" aria-labelledby="privacy-title">
+      <div class="wrap">
+        <h2 id="privacy-title">Privacy</h2>
+        <p class="intro">Mirryl collects nothing and sends nothing anywhere. Its one connection to the internet asks GitHub's list of Mirryl releases whether there is a newer version, when it opens and once a day; it carries nothing about you or your phones, and Settings › Updates turns it off.</p>
+      </div>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <h2 id="faq-title">Questions</h2>
+        <details>
+          <summary>Which phones does it work with?</summary>
+          <p>Android phones with Android 11 or newer, with Developer options enabled. Mirryl pairs through Android's own Wireless debugging, or by USB.</p>
+        </details>
+        <details>
+          <summary>Does it need a cable?</summary>
+          <p>No. Pairing is wireless, with a QR code or a six-digit code, as long as the PC and the phone are on the same network. USB works too.</p>
+        </details>
+        <details>
+          <summary>Does it reconnect after a reboot?</summary>
+          <p>On Windows, yes: a background task reconnects known phones after a reboot or a Wi-Fi drop. Linux has no background task; connect a phone from the device list when you open Mirryl.</p>
+        </details>
+        <details>
+          <summary>Can I use several phones at once?</summary>
+          <p>Yes. Each phone opens in its own tab, and on the Apps screen you can act on several phones at once.</p>
+        </details>
+        <details>
+          <summary>How does it update?</summary>
+          <p>When there is a newer version, Mirryl shows what it brings and asks. On Windows it downloads and installs it only when you press Update now, and you can go back to the version you had. On Linux it shows the command that installs it, which you run yourself.</p>
+        </details>
+        <details>
+          <summary>Is it free? Is it open source?</summary>
+          <p>It is free. Its source code is available under the PolyForm Shield License 1.0.0: you may use it for any purpose, change it and share it, but not to offer a product that competes with Mirryl. It is not an OSI open-source license.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/johan-socarras/Mirryl">GitHub</a></li>
+        <li><a href="https://github.com/johan-socarras/Mirryl/releases">Releases</a></li>
+        <li><a href="https://github.com/johan-socarras/Mirryl/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/johan-socarras/Mirryl/issues">Report a problem</a></li>
+        <li><a href="es/" hreflang="es" lang="es">Español</a></li>
+      </ul>
+      <p>Made by <a href="https://github.com/johan-socarras">johan-socarras</a> (idea, design, testing and direction), with the code written by Claude, Anthropic's AI.</p>
+      <p>Copyright © 2026 Johan Socarras. Mirryl is source-available under the <a href="https://github.com/johan-socarras/Mirryl/blob/main/LICENSE">PolyForm Shield License 1.0.0</a>. It is a personal project and comes with no promise of support or updates.</p>
+    </div>
+  </footer>
+</body>
+</html>
